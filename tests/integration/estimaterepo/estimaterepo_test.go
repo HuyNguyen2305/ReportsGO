@@ -111,24 +111,20 @@ func TestListReturnsAllReportFields(t *testing.T) {
 	require.Equal(t, "012222222", *r.Phone)
 	require.NotNil(t, r.BillingEmail)
 	require.Equal(t, "d@cm.co", *r.BillingEmail)
-	require.NotNil(t, r.CreatedBy)
-	require.Equal(t, "Thọ Nguyễn Quang", *r.CreatedBy)
 	require.Equal(t, day(2026, 10, 19), r.Date)
 	require.Equal(t, model.Money(2440), r.Total)
 	require.Equal(t, model.EstimateDraft, r.Status)
-	require.Equal(t, model.SignatureDraft, r.Signature)
 	require.Equal(t, "2026-10-19", r.SortValue)
 
 	f.Search = "123188"
 	rows = e.listAll(t, f, model.EstimateSortDate, true)
 	require.Len(t, rows, 1)
 	require.Equal(t, model.EstimateAccepted, rows[0].Status)
-	require.Equal(t, model.SignatureSigned, rows[0].Signature)
 	require.Equal(t, model.Money(15000), rows[0].Total)
 	require.Nil(t, rows[0].Phone, "customer 63733 has no phone")
 }
 
-func TestListHandlesMissingEmailCreatorAndPhone(t *testing.T) {
+func TestListHandlesMissingEmailAndPhone(t *testing.T) {
 	e := newEnv(t, true)
 	f := octoberActive()
 	f.Search = "EN2"
@@ -138,15 +134,13 @@ func TestListHandlesMissingEmailCreatorAndPhone(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Nil(t, rows[0].Phone)
 	require.Nil(t, rows[0].BillingEmail)
-	require.Nil(t, rows[0].CreatedBy)
 	require.Equal(t, model.Money(2000), rows[0].Total)
 }
 
 var sortCast = map[model.EstimateSortKey]string{
 	model.EstimateSortAccountNumber: "text", model.EstimateSortNumber: "text", model.EstimateSortCustomer: "text",
-	model.EstimateSortPhone: "text", model.EstimateSortBillingEmail: "text", model.EstimateSortCreatedBy: "text",
+	model.EstimateSortPhone: "text", model.EstimateSortBillingEmail: "text",
 	model.EstimateSortDate: "date", model.EstimateSortTotal: "numeric", model.EstimateSortStatus: "text",
-	model.EstimateSortSignatureStatus: "text",
 }
 
 // compare asks Postgres to order two sort values, so text keys use the same collation as ORDER BY.
@@ -189,7 +183,7 @@ func TestEverySortKeyOrdersCorrectlyInBothDirections(t *testing.T) {
 					}
 				}
 				switch key {
-				case model.EstimateSortDate, model.EstimateSortStatus, model.EstimateSortSignatureStatus, model.EstimateSortTotal:
+				case model.EstimateSortDate, model.EstimateSortStatus, model.EstimateSortTotal:
 					require.Positive(t, ties, "this key should have tied values in the data, or the tie-break goes untested")
 				}
 			})
@@ -251,9 +245,6 @@ func TestListFilters(t *testing.T) {
 		}, []string{"123188", "123189"}, 2},
 		{"draft", func(f *model.EstimateFilter) { f.Statuses = []model.EstimateStatus{model.EstimateDraft} }, nil, 17},
 		{"sent is empty in the active tab", func(f *model.EstimateFilter) { f.Statuses = []model.EstimateStatus{model.EstimateSent} }, []string{}, 0},
-		{"signed", func(f *model.EstimateFilter) { f.SignatureStatus = []model.SignatureStatus{model.SignatureSigned} }, []string{"123188"}, 1},
-		{"declined signature", func(f *model.EstimateFilter) { f.SignatureStatus = []model.SignatureStatus{model.SignatureDeclined} }, []string{"123189"}, 1},
-		{"archived tab", func(f *model.EstimateFilter) { f.Lifecycle = model.LifecycleArchived }, []string{"123150"}, 1},
 		{"deleted tab", func(f *model.EstimateFilter) { f.Lifecycle = model.LifecycleDeleted }, []string{"123151"}, 1},
 		{"one day", func(f *model.EstimateFilter) { f.DateFrom, f.DateTo = day(2026, 10, 21), day(2026, 10, 21) }, []string{"123188", "123189"}, 2},
 		{"from only", func(f *model.EstimateFilter) { f.DateFrom, f.DateTo = day(2026, 10, 20), time.Time{} }, []string{"123187", "123184", "123188", "123189"}, 4},
@@ -296,7 +287,7 @@ func TestListFilters(t *testing.T) {
 	var n int
 	require.NoError(t, e.pool.QueryRow(context.Background(),
 		"SELECT count(*) FROM billing_documents WHERE parent_type = 'estimate'").Scan(&n))
-	require.Equal(t, 21, n)
+	require.Equal(t, 20, n)
 }
 
 func TestSummary(t *testing.T) {
@@ -338,16 +329,10 @@ func TestSummary(t *testing.T) {
 		require.Equal(t, all.Total, others.Total+declined.Total, "the default total counts the declined estimate")
 	})
 
-	t.Run("archived and deleted tabs have their own totals", func(t *testing.T) {
+	t.Run("the deleted tab has its own total", func(t *testing.T) {
 		f := octoberActive()
-		f.Lifecycle = model.LifecycleArchived
-		s, err := pageSummary(ctx, e.repo, f)
-		require.NoError(t, err)
-		require.EqualValues(t, 1, s.Count)
-		require.Equal(t, model.Money(4000), s.Total)
-
 		f.Lifecycle = model.LifecycleDeleted
-		s, err = pageSummary(ctx, e.repo, f)
+		s, err := pageSummary(ctx, e.repo, f)
 		require.NoError(t, err)
 		require.EqualValues(t, 1, s.Count)
 		require.Equal(t, model.Money(1000), s.Total)

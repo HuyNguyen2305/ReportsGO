@@ -34,9 +34,8 @@ func newEnv(t *testing.T) env {
 
 func october() model.PaymentCollectedFilter {
 	return model.PaymentCollectedFilter{
-		DateFrom:   day(2026, 10, 1),
-		DateTo:     day(2026, 10, 31),
-		PaymentFor: model.PaymentForInvoices,
+		DateFrom: day(2026, 10, 1),
+		DateTo:   day(2026, 10, 31),
 	}
 }
 
@@ -66,7 +65,7 @@ func labels(rows []model.PaymentCollectedRow) []string {
 		if r.InvoiceNumber != nil {
 			out[i] = *r.InvoiceNumber
 		} else {
-			out[i] = "credit"
+			out[i] = ""
 		}
 	}
 	return out
@@ -97,78 +96,6 @@ func TestPageDefaultReturnsCollectedOctoberInvoicePayments(t *testing.T) {
 	})
 }
 
-func TestPageCreditsView(t *testing.T) {
-	e := newEnv(t)
-	f := october()
-	f.PaymentFor = model.PaymentForCredits
-
-	page, err := e.repo.Page(context.Background(), query(f, model.PaymentCollectedSortAmount, true, 100), true)
-
-	require.NoError(t, err)
-	require.Len(t, page.Rows, 2)
-	require.Equal(t, []string{"credit", "credit"}, labels(page.Rows))
-	for _, r := range page.Rows {
-		require.Nil(t, r.InvoiceID)
-		require.Nil(t, r.ServiceState, "a credit has no job, so no service state")
-		require.Nil(t, r.StaffID, "the seed has no staff on credit payments")
-		require.Equal(t, r.Amount, r.WithoutTax, "a credit has no tax")
-	}
-	require.Equal(t, model.Money(20000), page.Rows[0].Amount)
-	require.Equal(t, &model.PaymentCollectedSummary{Count: 2, Amount: 30000, WithoutTax: 30000}, page.Summary)
-}
-
-func TestPageAmountAndAmountWithoutTax(t *testing.T) {
-	e := newEnv(t)
-	got := map[string]model.PaymentCollectedRow{}
-	for _, r := range e.listAll(t, october(), model.PaymentCollectedSortDate, true) {
-		got[*r.InvoiceNumber] = r
-	}
-
-	tests := []struct {
-		number             string
-		amount, withoutTax model.Money
-	}{
-		{"85009", 14856, 13376}, // tax 14.80 of 148.56
-		{"85004", 13863, 10863}, // tax 30.00
-		{"85010", 1963, 1753},   // tax 2.10
-		{"85011", 6198, 5598},   // tax 6.00
-		{"85005", 15226, 11626}, // tax 36.00
-		{"85000", 6500, 5850},   // tax 6.50
-		// a 30.00 part payment of a 100.00 invoice with 9.60 tax: 30.00 * 90.40 / 100.00 = 27.12
-		{"85032", 3000, 2712},
-	}
-	for _, tt := range tests {
-		t.Run(tt.number, func(t *testing.T) {
-			require.Equal(t, tt.amount, got[tt.number].Amount)
-			require.Equal(t, tt.withoutTax, got[tt.number].WithoutTax)
-		})
-	}
-}
-
-func TestPageWithoutTaxForInvoicesWithNoTaxOrAZeroTotal(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-
-	_, err := e.pool.Exec(ctx, `INSERT INTO billing_documents (document_number, customer_id, document_date, total, status)
-		SELECT '99001', customer_id, '2026-10-20', 0, 'paid' FROM billing_documents WHERE document_number = '85031'`)
-	require.NoError(t, err)
-	_, err = e.pool.Exec(ctx, `INSERT INTO payments (customer_id, invoice_id, method_type, amount, payment_date)
-		SELECT customer_id, id, 'cash', 5.00, '2026-10-20' FROM billing_documents WHERE document_number = '99001'`)
-	require.NoError(t, err)
-	_, err = e.pool.Exec(ctx, `DELETE FROM invoice_tax_lines
-		WHERE invoice_id = (SELECT id FROM billing_documents WHERE parent_type = 'invoice' AND document_number = '85000')`)
-	require.NoError(t, err)
-
-	for _, r := range e.listAll(t, october(), model.PaymentCollectedSortDate, true) {
-		switch *r.InvoiceNumber {
-		case "99001":
-			require.Equal(t, model.Money(500), r.WithoutTax, "a zero-total invoice has no tax share")
-		case "85000":
-			require.Equal(t, r.Amount, r.WithoutTax, "an invoice with no tax lines")
-		}
-	}
-}
-
 func TestPageSummaryTotalsTheWholeFilteredSet(t *testing.T) {
 	e := newEnv(t)
 
@@ -176,17 +103,15 @@ func TestPageSummaryTotalsTheWholeFilteredSet(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, page.Rows, 5, "limit+1 rows: the extra one tells the caller another page exists")
-	require.Equal(t, &model.PaymentCollectedSummary{Count: octoberInvoicePayments, Amount: 81106, WithoutTax: 69328}, page.Summary,
+	require.Equal(t, &model.PaymentCollectedSummary{Count: octoberInvoicePayments, Amount: 81106}, page.Summary,
 		"the summary covers the whole set, not the page")
 
 	t.Run("it equals the sum of every row", func(t *testing.T) {
-		var amount, without model.Money
+		var amount model.Money
 		for _, r := range e.listAll(t, october(), model.PaymentCollectedSortDate, true) {
 			amount += r.Amount
-			without += r.WithoutTax
 		}
 		require.Equal(t, page.Summary.Amount, amount)
-		require.Equal(t, page.Summary.WithoutTax, without, "the footer adds up the rounded row values")
 	})
 
 	t.Run("it is left out when not requested", func(t *testing.T) {
@@ -273,34 +198,12 @@ func TestPageServiceStateComesFromTheInvoicesJobLocation(t *testing.T) {
 	})
 }
 
-func TestPageStaffIsOnCashAndCheckPaymentsOnly(t *testing.T) {
-	e := newEnv(t)
-
-	for _, r := range e.listAll(t, october(), model.PaymentCollectedSortDate, true) {
-		switch r.Method {
-		case model.MethodCard:
-			require.Nil(t, r.StaffID, "online card payments have no staff: %s", *r.InvoiceNumber)
-			require.Nil(t, r.StaffName)
-		default:
-			require.NotNil(t, r.StaffID, "payment for %s", *r.InvoiceNumber)
-			require.NotEmpty(t, *r.StaffName)
-		}
-	}
-}
-
 func TestPageFilters(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	var saliba, aaa int64
 	require.NoError(t, e.pool.QueryRow(ctx, `SELECT id FROM customers WHERE account_number = '5001'`).Scan(&saliba))
 	require.NoError(t, e.pool.QueryRow(ctx, `SELECT id FROM customers WHERE account_number = '63706'`).Scan(&aaa))
-	var staff int64
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT received_by FROM payments
-		WHERE received_by IS NOT NULL ORDER BY id LIMIT 1`).Scan(&staff))
-	var staffCount int
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM payments WHERE received_by = $1 AND status = 'paid'
-		AND deleted_at IS NULL AND invoice_id IS NOT NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`, staff).Scan(&staffCount))
-	require.Positive(t, staffCount)
 
 	tests := []struct {
 		name   string
@@ -337,21 +240,6 @@ func TestPageFilters(t *testing.T) {
 		})
 	}
 
-	t.Run("staff", func(t *testing.T) {
-		f := october()
-		f.StaffIDs = []int64{staff}
-		rows := e.listAll(t, f, model.PaymentCollectedSortDate, true)
-		require.Len(t, rows, staffCount)
-		for _, r := range rows {
-			require.Equal(t, staff, *r.StaffID)
-		}
-	})
-
-	t.Run("staff that took nothing", func(t *testing.T) {
-		f := october()
-		f.StaffIDs = []int64{999999}
-		require.Empty(t, e.listAll(t, f, model.PaymentCollectedSortDate, true))
-	})
 }
 
 func TestPagePagesThroughEverySortKeyInBothDirectionsWithoutGapsOrRepeats(t *testing.T) {
@@ -394,31 +282,6 @@ func TestPagePagesThroughEverySortKeyInBothDirectionsWithoutGapsOrRepeats(t *tes
 	}
 }
 
-func TestPageSortsMissingStaffAndStateAsEmptyValuesFirstWhenAscending(t *testing.T) {
-	e := newEnv(t)
-
-	byStaff := e.listAll(t, october(), model.PaymentCollectedSortStaff, false)
-	require.Nil(t, byStaff[0].StaffID, "payments without staff sort first")
-	require.NotNil(t, byStaff[len(byStaff)-1].StaffID)
-
-	desc := e.listAll(t, october(), model.PaymentCollectedSortStaff, true)
-	require.NotNil(t, desc[0].StaffID)
-}
-
-func TestStaffListsEveryUserByName(t *testing.T) {
-	e := newEnv(t)
-
-	staff, err := e.repo.Staff(context.Background())
-
-	require.NoError(t, err)
-	require.Len(t, staff, 2)
-	names := []string{staff[0].Name, staff[1].Name}
-	require.ElementsMatch(t, []string{"Thọ Nguyễn Quang", "thon nguyen"}, names)
-	for _, s := range staff {
-		require.Positive(t, s.ID)
-	}
-}
-
 func TestPageRejectsInvalidQueries(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
@@ -427,11 +290,6 @@ func TestPageRejectsInvalidQueries(t *testing.T) {
 	require.ErrorIs(t, err, repository.ErrInvalidQuery)
 
 	_, err = e.repo.Page(ctx, query(october(), model.PaymentCollectedSortDate, false, 0), true)
-	require.ErrorIs(t, err, repository.ErrInvalidQuery)
-
-	f := october()
-	f.PaymentFor = "everything"
-	_, err = e.repo.Page(ctx, query(f, model.PaymentCollectedSortDate, false, 10), true)
 	require.ErrorIs(t, err, repository.ErrInvalidQuery)
 }
 

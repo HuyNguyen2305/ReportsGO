@@ -12,7 +12,6 @@ type LastServiceResponse struct {
 // customer has no job.
 type NoActiveJobsCustomerResponse struct {
 	ID            int64                `json:"id"`
-	Status        string               `json:"status"`
 	AccountNumber string               `json:"account_number"`
 	Customer      string               `json:"customer"`
 	Phone         *string              `json:"phone"`
@@ -32,7 +31,6 @@ type ServiceAddressResponse struct {
 type NoActiveJobsLocationResponse struct {
 	ID            int64                  `json:"id"`
 	CustomerID    int64                  `json:"customer_id"`
-	Status        string                 `json:"status"`
 	AccountNumber string                 `json:"account_number"`
 	Customer      string                 `json:"customer"`
 	Phone         *string                `json:"phone"`
@@ -63,7 +61,6 @@ type NoActiveJobsLocationsListResponse struct {
 
 // NoActiveJobsFiltersResponse has everything the report screen needs to build its filter controls.
 type NoActiveJobsFiltersResponse struct {
-	Statuses    []string           `json:"statuses"`
 	SortKeys    []string           `json:"sort_keys"`
 	DefaultSort SortResponse       `json:"default_sort"`
 	Limits      PageLimitsResponse `json:"limits"`

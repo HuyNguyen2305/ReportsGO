@@ -151,23 +151,9 @@ func TestJobFields(t *testing.T) {
 	require.NotZero(t, j.Customer.ID)
 	require.Equal(t, "Initial Service", j.ServiceType.Name)
 	require.NotZero(t, j.ServiceType.ID)
-	require.NotNil(t, j.Source)
-	require.Equal(t, "Google", j.Source.Name)
-	require.NotZero(t, j.Source.ID)
 	require.Equal(t, "95.00", j.InvoiceValue)
 	require.Equal(t, "2026-10-22T08:15:30.123456Z", j.CreatedAt)
 	require.Equal(t, "cancelled", j.Status)
-}
-
-func TestAJobWithoutASourceHasANullSource(t *testing.T) {
-	srv := newServer(t)
-
-	var list map[string]any
-	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"?limit=200&sort=source").body, &list))
-	first := list["data"].([]any)[0].(map[string]any)
-
-	require.Contains(t, first, "source")
-	require.Nil(t, first["source"], "no source sorts first when ascending and is JSON null")
 }
 
 func TestPagingOverHTTPFollowsNextCursorForEverySortAndOrder(t *testing.T) {
@@ -239,16 +225,12 @@ func TestFilters(t *testing.T) {
 
 	var f dto.JobFiltersResponse
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &f))
-	typeID, sourceID := map[string]string{}, map[string]string{}
+	typeID := map[string]string{}
 	for _, ty := range f.ServiceTypes {
 		typeID[ty.Name] = fmt.Sprint(ty.ID)
 	}
-	for _, s := range f.LeadSources {
-		sourceID[s.Name] = fmt.Sprint(s.ID)
-	}
 
 	initial, bimonthly := typeID["Initial Service"], typeID["Bi-Monthly Service"]
-	google, referral := sourceID["Google"], sourceID["Referral"]
 
 	tests := []struct {
 		name      string
@@ -261,9 +243,6 @@ func TestFilters(t *testing.T) {
 		{"one service type", "?service_type_id=" + initial, 4, ""},
 		{"two service types, comma separated", "?service_type_id=" + initial + "," + bimonthly, 23, ""},
 		{"two service types, repeated", "?service_type_id=" + initial + "&service_type_id=" + bimonthly, 23, ""},
-		{"one source", "?lead_source_id=" + google, 2, ""},
-		{"two sources", "?lead_source_id=" + google + "," + referral, 3, ""},
-		{"status and source", "?status=cancelled&lead_source_id=" + google, 1, "95.00"},
 		{"one day", "?from=2026-10-22&to=2026-10-22", 1, "95.00"},
 		{"september 30", "?from=2026-09-30&to=2026-09-30", 1, "65.00"},
 		{"november 1", "?from=2026-11-01&to=2026-11-01", 1, "65.00"},
@@ -328,7 +307,6 @@ func TestErrorContract(t *testing.T) {
 		{"unknown status", "?status=overdue", 422, "invalid_input", []string{"status"}},
 		{"invoice status paid", "?status=paid", 422, "invalid_input", []string{"status"}},
 		{"service type id not a number", "?service_type_id=abc", 422, "invalid_input", []string{"service_type_id"}},
-		{"lead source id zero", "?lead_source_id=0", 422, "invalid_input", []string{"lead_source_id"}},
 		{"NUL in search", "?q=a%00b", 422, "invalid_input", []string{"q"}},
 		{"invalid UTF-8 in search", "?q=%FF%FE", 422, "invalid_input", []string{"q"}},
 		{"search too long", "?q=" + strings.Repeat("a", 101), 422, "invalid_input", []string{"q"}},
@@ -410,12 +388,11 @@ func TestJSONContract(t *testing.T) {
 
 	job := list["data"].([]any)[0].(map[string]any)
 	require.Equal(t, []string{
-		"account_number", "address", "created_at", "customer", "id", "invoice_value", "phone", "service_type", "source", "status",
+		"account_number", "address", "created_at", "customer", "id", "invoice_value", "phone", "service_type", "status",
 	}, keysOf(job))
 	require.Equal(t, []string{"id", "name"}, keysOf(job["customer"].(map[string]any)))
 	require.Equal(t, []string{"city", "county", "line1", "line2", "state", "zip"}, keysOf(job["address"].(map[string]any)))
 	require.Equal(t, []string{"id", "name"}, keysOf(job["service_type"].(map[string]any)))
-	require.Equal(t, []string{"id", "name"}, keysOf(job["source"].(map[string]any)))
 
 	// ids and counts are numbers, money and timestamps are strings.
 	require.IsType(t, "", job["created_at"])
@@ -427,7 +404,7 @@ func TestJSONContract(t *testing.T) {
 	var filters map[string]any
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &filters))
 	require.Equal(t, []string{
-		"default_sort", "lead_sources", "limits", "service_types", "sort_keys", "staff", "statuses",
+		"default_sort", "limits", "service_types", "sort_keys", "statuses",
 	}, keysOf(filters))
 
 	var errBody map[string]any
@@ -456,14 +433,12 @@ func TestFiltersEndpointMatchesWhatTheListAccepts(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp.body, &f))
 
 	require.Len(t, f.ServiceTypes, 5)
-	require.Len(t, f.LeadSources, 3)
-	require.Len(t, f.Staff, 2)
-	for _, o := range append(append(append([]dto.OptionResponse{}, f.ServiceTypes...), f.LeadSources...), f.Staff...) {
+	for _, o := range f.ServiceTypes {
 		require.NotZero(t, o.ID)
 		require.NotEmpty(t, o.Name)
 	}
 	require.Equal(t, []string{"unconfirmed", "confirmed", "completed", "cancelled"}, f.Statuses)
-	require.Len(t, f.SortKeys, 9)
+	require.Len(t, f.SortKeys, 8)
 	require.Equal(t, dto.SortResponse{Key: "created_at", Order: "desc"}, f.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: 50, Max: 200}, f.Limits)
 
@@ -477,37 +452,6 @@ func TestFiltersEndpointMatchesWhatTheListAccepts(t *testing.T) {
 	for _, o := range f.ServiceTypes {
 		require.Equal(t, http.StatusOK, get(t, srv, fmt.Sprintf("%s?service_type_id=%d", listPath, o.ID)).status)
 	}
-	for _, o := range f.LeadSources {
-		require.Equal(t, http.StatusOK, get(t, srv, fmt.Sprintf("%s?lead_source_id=%d", listPath, o.ID)).status)
-	}
-	for _, o := range f.Staff {
-		require.Equal(t, http.StatusOK, get(t, srv, fmt.Sprintf("%s?assigned_to=%d", listPath, o.ID)).status)
-	}
-}
-
-func TestAssignedToOverHTTP(t *testing.T) {
-	srv := newServer(t)
-
-	var f dto.JobFiltersResponse
-	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &f))
-	require.Len(t, f.Staff, 2)
-	a, b := fmt.Sprint(f.Staff[0].ID), fmt.Sprint(f.Staff[1].ID)
-
-	one := get(t, srv, listPath+"?limit=200&assigned_to="+a).list(t)
-	other := get(t, srv, listPath+"?limit=200&assigned_to="+b).list(t)
-	both := get(t, srv, listPath+"?limit=200&assigned_to="+a+","+b).list(t)
-	repeated := get(t, srv, listPath+"?limit=200&assigned_to="+a+"&assigned_to="+b).list(t)
-	all := get(t, srv, listPath+"?limit=200").list(t)
-
-	require.Positive(t, one.Summary.Count)
-	require.Positive(t, other.Summary.Count)
-	require.Equal(t, one.Summary.Count+other.Summary.Count, both.Summary.Count, "a job has one assignee")
-	require.Equal(t, idsOf(both), idsOf(repeated), "comma-separated and repeated keys are the same filter")
-	require.Less(t, both.Summary.Count, all.Summary.Count, "unassigned jobs only match without the filter")
-
-	resp := get(t, srv, listPath+"?assigned_to=abc")
-	require.Equal(t, http.StatusUnprocessableEntity, resp.status)
-	require.Contains(t, string(resp.body), `"field":"assigned_to"`)
 }
 
 func TestCORSAndRouting(t *testing.T) {

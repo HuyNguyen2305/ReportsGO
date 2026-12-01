@@ -47,68 +47,6 @@ func (_m *MockCustomerService) EXPECT() *MockCustomerService_Expecter {
 	return &MockCustomerService_Expecter{mock: &_m.Mock}
 }
 
-// FilterOptions provides a mock function for the type MockCustomerService
-func (_mock *MockCustomerService) FilterOptions(ctx context.Context) (*service.CustomerFilterOptions, error) {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for FilterOptions")
-	}
-
-	var r0 *service.CustomerFilterOptions
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) (*service.CustomerFilterOptions, error)); ok {
-		return returnFunc(ctx)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) *service.CustomerFilterOptions); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*service.CustomerFilterOptions)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockCustomerService_FilterOptions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FilterOptions'
-type MockCustomerService_FilterOptions_Call struct {
-	*mock.Call
-}
-
-// FilterOptions is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *MockCustomerService_Expecter) FilterOptions(ctx any) *MockCustomerService_FilterOptions_Call {
-	return &MockCustomerService_FilterOptions_Call{Call: _e.mock.On("FilterOptions", ctx)}
-}
-
-func (_c *MockCustomerService_FilterOptions_Call) Run(run func(ctx context.Context)) *MockCustomerService_FilterOptions_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockCustomerService_FilterOptions_Call) Return(customerFilterOptions *service.CustomerFilterOptions, err error) *MockCustomerService_FilterOptions_Call {
-	_c.Call.Return(customerFilterOptions, err)
-	return _c
-}
-
-func (_c *MockCustomerService_FilterOptions_Call) RunAndReturn(run func(ctx context.Context) (*service.CustomerFilterOptions, error)) *MockCustomerService_FilterOptions_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // List provides a mock function for the type MockCustomerService
 func (_mock *MockCustomerService) List(ctx context.Context, p service.ListCustomersParams) (*service.ListCustomersResult, error) {
 	ret := _mock.Called(ctx, p)

@@ -12,16 +12,14 @@ const estimateAlias = "e"
 // estimateSorts is the complete list of things the report can be sorted by. SQL text for ORDER BY and the
 // keyset condition comes only from this table, never from the caller.
 var estimateSorts = map[model.EstimateSortKey]sortSpec{
-	model.EstimateSortAccountNumber:   {expr: `c.account_number`, cast: "text"},
-	model.EstimateSortNumber:          {expr: `e.document_number`, cast: "text"},
-	model.EstimateSortCustomer:        {expr: `lower(c.display_name)`, cast: "text"},
-	model.EstimateSortPhone:           {expr: `coalesce(ph.number, '')`, cast: "text"},
-	model.EstimateSortBillingEmail:    {expr: `lower(coalesce(e.billing_email, ''))`, cast: "text"},
-	model.EstimateSortCreatedBy:       {expr: `lower(coalesce(u.full_name, ''))`, cast: "text"},
-	model.EstimateSortDate:            {expr: `e.document_date`, cast: "date"},
-	model.EstimateSortTotal:           {expr: `e.total`, cast: "numeric"},
-	model.EstimateSortStatus:          {expr: `e.status::text`, cast: "text"},
-	model.EstimateSortSignatureStatus: {expr: `e.signature_status::text`, cast: "text"},
+	model.EstimateSortAccountNumber: {expr: `c.account_number`, cast: "text"},
+	model.EstimateSortNumber:        {expr: `e.document_number`, cast: "text"},
+	model.EstimateSortCustomer:      {expr: `lower(c.display_name)`, cast: "text"},
+	model.EstimateSortPhone:         {expr: `coalesce(ph.number, '')`, cast: "text"},
+	model.EstimateSortBillingEmail:  {expr: `lower(coalesce(e.billing_email, ''))`, cast: "text"},
+	model.EstimateSortDate:          {expr: `e.document_date`, cast: "date"},
+	model.EstimateSortTotal:         {expr: `e.total`, cast: "numeric"},
+	model.EstimateSortStatus:        {expr: `e.status::text`, cast: "text"},
 }
 
 // estimateFrom joins everything the select list, filters and sort expressions can refer to. The phone is
@@ -29,7 +27,6 @@ var estimateSorts = map[model.EstimateSortKey]sortSpec{
 const estimateFrom = `
 FROM billing_documents e
 JOIN customers c ON c.id = e.customer_id
-LEFT JOIN users u ON u.id = e.created_by
 LEFT JOIN LATERAL (
     SELECT p.number FROM customer_phones p WHERE p.customer_id = c.id ORDER BY p.id LIMIT 1
 ) ph ON true`
@@ -43,12 +40,11 @@ JOIN customers c ON c.id = e.customer_id`
 // can never disagree about which estimates are in scope.
 func applyEstimateFilter(w *whereBuilder, f model.EstimateFilter) error {
 	if err := applyCommonFilter(w, estimateAlias, commonFilter{
-		parent:          parentEstimate,
-		dateFrom:        f.DateFrom,
-		dateTo:          f.DateTo,
-		lifecycle:       f.Lifecycle,
-		statuses:        toStrings(f.Statuses),
-		signatureStatus: f.SignatureStatus,
+		parent:    parentEstimate,
+		dateFrom:  f.DateFrom,
+		dateTo:    f.DateTo,
+		lifecycle: f.Lifecycle,
+		statuses:  toStrings(f.Statuses),
 	}); err != nil {
 		return err
 	}
@@ -77,8 +73,8 @@ func BuildEstimateListQuery(q model.EstimateQuery) (Statement, error) {
 	limit := w.arg(q.Limit + 1)
 
 	sql := `SELECT e.id, e.document_number, c.account_number, c.id, c.display_name,
-    ph.number, e.billing_email, u.full_name, e.document_date,
-    (e.total * 100)::bigint, e.status::text, e.signature_status::text,
+    ph.number, e.billing_email, e.document_date,
+    (e.total * 100)::bigint, e.status::text,
     (` + spec.sortText() + `)::text AS sort_value` +
 		estimateFrom + w.where() + orderAndLimit(estimateAlias, spec, q.Sort.Desc, limit)
 	return Statement{SQL: sql, Args: w.args}, nil

@@ -12,13 +12,12 @@ import (
 
 // agingSortValue is what the repository's sort_value column looks like for each key.
 var agingSortValue = map[model.AgingSortKey]string{
-	model.AgingSortCustomer:        "william saliba",
-	model.AgingSortTotal:           "1234.50",
-	model.AgingSortD0to30:          "0.00",
-	model.AgingSortD31to60:         "20.00",
-	model.AgingSortD61to90:         "7.07",
-	model.AgingSortD90Plus:         "99999.99",
-	model.AgingSortAvailableCredit: "300.00",
+	model.AgingSortCustomer: "william saliba",
+	model.AgingSortTotal:    "1234.50",
+	model.AgingSortD0to30:   "0.00",
+	model.AgingSortD31to60:  "20.00",
+	model.AgingSortD61to90:  "7.07",
+	model.AgingSortD90Plus:  "99999.99",
 }
 
 func TestAgingCursorRoundTripForEveryKeyAndDirection(t *testing.T) {

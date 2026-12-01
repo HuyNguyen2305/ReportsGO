@@ -69,11 +69,11 @@ func TestNoActiveJobsCustomersResponseJSONContract(t *testing.T) {
 	svc.EXPECT().List(mock.Anything, model.NoActiveJobsCustomers, mock.Anything).Return(&service.ListNoActiveJobsResult{
 		Items: []model.NoActiveJobsRow{
 			{
-				ID: 12, CustomerID: 12, Status: model.CustomerStatusActive, AccountNumber: "5001", CustomerName: "William Saliba",
+				ID: 12, CustomerID: 12, AccountNumber: "5001", CustomerName: "William Saliba",
 				Phone:       strPtr("555-0100"),
 				LastService: &model.LastService{ServiceType: "Bi-Monthly Service", JobStatus: "cancelled", At: at},
 			},
-			{ID: 13, CustomerID: 13, Status: model.CustomerStatusLead, AccountNumber: "63730", CustomerName: "QA customer"},
+			{ID: 13, CustomerID: 13, AccountNumber: "63730", CustomerName: "QA customer"},
 		},
 		Limit: 50, HasMore: true, NextCursor: "opaque-cursor", Summary: &model.NoActiveJobsSummary{Count: 12},
 	}, nil).Once()
@@ -83,9 +83,9 @@ func TestNoActiveJobsCustomersResponseJSONContract(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{
 		"data": [
-			{"id": 12, "status": "active", "account_number": "5001", "customer": "William Saliba", "phone": "555-0100",
+			{"id": 12, "account_number": "5001", "customer": "William Saliba", "phone": "555-0100",
 			 "last_service": {"service_type": "Bi-Monthly Service", "job_status": "cancelled", "date": "2026-10-15"}},
-			{"id": 13, "status": "lead", "account_number": "63730", "customer": "QA customer", "phone": null,
+			{"id": 13, "account_number": "63730", "customer": "QA customer", "phone": null,
 			 "last_service": null}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
@@ -97,7 +97,7 @@ func TestNoActiveJobsLocationsResponseJSONContract(t *testing.T) {
 	svc := handlermocks.NewMockNoActiveJobsService(t)
 	svc.EXPECT().List(mock.Anything, model.NoActiveJobsLocations, mock.Anything).Return(&service.ListNoActiveJobsResult{
 		Items: []model.NoActiveJobsRow{{
-			ID: 31, CustomerID: 12, Status: model.CustomerStatusInactive, AccountNumber: "63717", CustomerName: "Wayne",
+			ID: 31, CustomerID: 12, AccountNumber: "63717", CustomerName: "Wayne",
 			Address: &model.ServiceAddress{Line1: "12 Elm St", City: "Austin", Zip: "78701"},
 		}},
 		Limit: 50,
@@ -107,7 +107,7 @@ func TestNoActiveJobsLocationsResponseJSONContract(t *testing.T) {
 
 	require.JSONEq(t, `{
 		"data": [
-			{"id": 31, "customer_id": 12, "status": "inactive", "account_number": "63717", "customer": "Wayne", "phone": null,
+			{"id": 31, "customer_id": 12, "account_number": "63717", "customer": "Wayne", "phone": null,
 			 "address": {"line1": "12 Elm St", "line2": "", "city": "Austin", "zip": "78701"}, "last_service": null}
 		],
 		"page": {"limit": 50, "has_more": false, "next_cursor": null},
@@ -131,11 +131,8 @@ func TestNoActiveJobsListQueryParsing(t *testing.T) {
 		want  service.ListNoActiveJobsParams
 	}{
 		{"no query", "", service.ListNoActiveJobsParams{}},
-		{"every single-value parameter", "?q=saka&sort=status&order=desc&limit=25&cursor=abc",
-			service.ListNoActiveJobsParams{Search: "saka", Sort: "status", Order: "desc", Limit: "25", Cursor: "abc"}},
-		{"repeated key", "?status=lead&status=inactive", service.ListNoActiveJobsParams{Status: []string{"lead", "inactive"}}},
-		{"comma separated", "?status=lead,inactive", service.ListNoActiveJobsParams{Status: []string{"lead", "inactive"}}},
-		{"blanks are dropped", "?status=,&status=", service.ListNoActiveJobsParams{}},
+		{"every single-value parameter", "?q=saka&sort=customer&order=desc&limit=25&cursor=abc",
+			service.ListNoActiveJobsParams{Search: "saka", Sort: "customer", Order: "desc", Limit: "25", Cursor: "abc"}},
 		{"sql text is just text", "?q=%27%3B+DROP+TABLE+customers%3B--", service.ListNoActiveJobsParams{Search: "'; DROP TABLE customers;--"}},
 	}
 
@@ -159,8 +156,8 @@ func TestNoActiveJobsListRejectsUnsupportedAndDuplicatedParameters(t *testing.T)
 		want  []dto.ErrorDetail
 	}{
 		{"a date range is not offered", "?from=2026-10-01", unsupported("from")},
-		{"a typo in a parameter name", "?statuses=lead", unsupported("statuses")},
-		{"status twice is fine but sort twice is not", "?sort=status&sort=city", []dto.ErrorDetail{{Field: "sort", Message: "must be given only once"}}},
+		{"a typo in a parameter name", "?querys=lead", unsupported("querys")},
+		{"sort twice is not fine", "?sort=customer&sort=city", []dto.ErrorDetail{{Field: "sort", Message: "must be given only once"}}},
 	}
 
 	for _, path := range noActiveJobsPaths {
@@ -197,7 +194,7 @@ func TestNoActiveJobsListMapsServiceErrors(t *testing.T) {
 		wantStatus int
 		wantCode   string
 	}{
-		{"validation error", model.InvalidInput(model.FieldError{Field: "status", Message: "must be one of: active"}), 422, "invalid_input"},
+		{"validation error", model.InvalidInput(model.FieldError{Field: "sort", Message: "must be one of: customer"}), 422, "invalid_input"},
 		{"wrapped validation error", fmt.Errorf("list: %w", model.InvalidInput(model.FieldError{Field: "q", Message: "x"})), 422, "invalid_input"},
 		{"storage error", errors.New("pq: password authentication failed"), 500, "internal_error"},
 		{"deadline exceeded", fmt.Errorf("list customers without active jobs: %w", context.DeadlineExceeded), 504, "timeout"},
@@ -269,14 +266,12 @@ func TestNoActiveJobsFiltersResponseJSONContract(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, customers.Code)
 	require.JSONEq(t, `{
-		"statuses": ["active", "inactive", "lead", "archived"],
-		"sort_keys": ["status", "account_number", "customer", "last_service_type", "job_status", "last_service_date"],
+		"sort_keys": ["account_number", "customer", "last_service_type", "job_status", "last_service_date"],
 		"default_sort": {"key": "customer", "order": "asc"},
 		"limits": {"default": 50, "max": 200}
 	}`, customers.Body.String())
 	require.JSONEq(t, `{
-		"statuses": ["active", "inactive", "lead", "archived"],
-		"sort_keys": ["status", "account_number", "customer", "address", "city", "zip", "last_service_type", "job_status", "last_service_date"],
+		"sort_keys": ["account_number", "customer", "address", "city", "zip", "last_service_type", "job_status", "last_service_date"],
 		"default_sort": {"key": "customer", "order": "asc"},
 		"limits": {"default": 50, "max": 200}
 	}`, locations.Body.String())

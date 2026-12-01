@@ -1,18 +1,16 @@
 package dto
 
 // CustomerResponse is one line of the New Customers report. CreatedAt is always UTC with six fractional digits,
-// for example "2026-10-22T08:15:30.123456Z". Email, Phone and Source are null when the customer has none; Phone
+// for example "2026-10-22T08:15:30.123456Z". Email and Phone are null when the customer has none; Phone
 // is the customer's first phone number.
 type CustomerResponse struct {
-	ID            int64           `json:"id"`
-	Customer      CustomerRef     `json:"customer"`
-	AccountNumber string          `json:"account_number"`
-	Email         *string         `json:"email"`
-	Phone         *string         `json:"phone"`
-	Source        *OptionResponse `json:"source"`
-	CreatedAt     string          `json:"created_at"`
-	// TopNote is "" when the customer has none. Address is the first service location, null when there is none.
-	TopNote string                        `json:"top_note"`
+	ID            int64       `json:"id"`
+	Customer      CustomerRef `json:"customer"`
+	AccountNumber string      `json:"account_number"`
+	Email         *string     `json:"email"`
+	Phone         *string     `json:"phone"`
+	CreatedAt     string      `json:"created_at"`
+	// Address is the first service location, null when there is none.
 	Address *ServiceLookupAddressResponse `json:"address"`
 	// FirstJob is the earliest created job that is not deleted, null when there is none. CompletedJobs counts the
 	// completed jobs that are not deleted.
@@ -44,7 +42,6 @@ type CustomerSummaryResponse struct {
 
 // CustomerFiltersResponse has everything the report screen needs to build its filter controls.
 type CustomerFiltersResponse struct {
-	LeadSources []OptionResponse   `json:"lead_sources"`
 	SortKeys    []string           `json:"sort_keys"`
 	DefaultSort SortResponse       `json:"default_sort"`
 	Limits      PageLimitsResponse `json:"limits"`

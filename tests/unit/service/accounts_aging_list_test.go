@@ -180,7 +180,7 @@ func TestAgingListFollowsACursor(t *testing.T) {
 }
 
 func TestAgingListSummaryComesFromTheRepositoryOnTheFirstPage(t *testing.T) {
-	want := &model.AgingSummary{Count: 27, D0to30: 100, D31to60: 200, D61to90: 300, D90Plus: 400, Total: 1000, AvailableCredit: 5000}
+	want := &model.AgingSummary{Count: 27, D0to30: 100, D31to60: 200, D61to90: 300, D90Plus: 400, Total: 1000}
 	repo := servicemocks.NewMockAccountsAgingRepository(t)
 	repo.EXPECT().Page(mock.Anything, mock.Anything, true).Return(model.AgingPage{Summary: want}, nil).Once()
 
@@ -200,7 +200,7 @@ func TestAgingListSort(t *testing.T) {
 		{"a key alone is ascending", "total", "", model.AgingSort{Key: model.AgingSortTotal}},
 		{"a key and desc", "d90_plus", "desc", model.AgingSort{Key: model.AgingSortD90Plus, Desc: true}},
 		{"an order alone sorts by customer", "", "desc", model.AgingSort{Key: model.AgingSortCustomer, Desc: true}},
-		{"case is ignored", " Available_Credit ", " DESC ", model.AgingSort{Key: model.AgingSortAvailableCredit, Desc: true}},
+		{"case is ignored", " Total ", " DESC ", model.AgingSort{Key: model.AgingSortTotal, Desc: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,7 +231,7 @@ func TestAgingListRejectsInvalidInput(t *testing.T) {
 		{"email with NUL", service.ListAgingParams{Email: "a\x00b"}, "email", "must not contain NUL characters"},
 		{"search too long", service.ListAgingParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
 		{"unknown sort", service.ListAgingParams{Sort: "status"}, "sort",
-			"must be one of: customer, total, d0_30, d31_60, d61_90, d90_plus, available_credit"},
+			"must be one of: customer, total, d0_30, d31_60, d61_90, d90_plus"},
 		{"bad order", service.ListAgingParams{Order: "up"}, "order", "must be asc or desc"},
 		{"limit zero", service.ListAgingParams{Limit: "0"}, "limit", "must be a whole number between 1 and 200"},
 		{"garbage cursor", service.ListAgingParams{Cursor: "not-a-cursor"}, "cursor", "is not a valid cursor"},

@@ -40,16 +40,6 @@ func TestPaymentCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
 	}
 }
 
-func TestPaymentCursorAcceptsTheCreditSortValue(t *testing.T) {
-	sort := model.PaymentSort{Key: model.PaymentSortPaymentFor}
-	raw := service.EncodePaymentCursor(sort, model.PaymentRow{ID: 5, SortValue: "credit"})
-
-	got, err := service.DecodePaymentCursor(raw, sort)
-
-	require.NoError(t, err)
-	require.Equal(t, "credit", got.SortValue)
-}
-
 func TestPaymentCursorRejectsInvalidCursors(t *testing.T) {
 	dateAsc := model.PaymentSort{Key: model.PaymentSortDate}
 	amountAsc := model.PaymentSort{Key: model.PaymentSortAmount}
@@ -137,8 +127,6 @@ func TestPaymentCursorAcceptsBoundaryValues(t *testing.T) {
 func TestPaymentCursorsDoNotCrossBetweenReports(t *testing.T) {
 	payment := service.EncodePaymentCursor(model.PaymentSort{Key: model.PaymentSortDate},
 		model.PaymentRow{ID: 3, SortValue: "2026-10-15"})
-	_, err := service.DecodeDocumentCursor(payment, model.DocumentSort{Key: model.DocumentSortCreatedAt})
-	require.Error(t, err)
-	_, err = service.DecodeInvoiceCursor(payment, model.InvoiceSort{Key: model.SortDate})
+	_, err := service.DecodeInvoiceCursor(payment, model.InvoiceSort{Key: model.SortDate})
 	require.Error(t, err)
 }

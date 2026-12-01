@@ -48,7 +48,7 @@ func defaultQuery() model.InvoiceQuery {
 func TestBuildInvoiceListQueryBoundsTextSortValues(t *testing.T) {
 	textKeys := map[model.InvoiceSortKey]bool{
 		model.SortAccountNumber: true, model.SortInvoiceNumber: true, model.SortCustomer: true, model.SortJob: true,
-		model.SortBillingEmail: true, model.SortStatus: true, model.SortSignatureStatus: true, model.SortPaymentTerms: true,
+		model.SortBillingEmail: true, model.SortStatus: true,
 	}
 	limit := fmt.Sprintf(", %d)", model.MaxSortTextLength)
 
@@ -75,7 +75,7 @@ func TestBuildInvoiceListQueryDefault(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Contains(t, stmt.SQL, "ORDER BY i.document_date DESC, i.id DESC")
-	require.Contains(t, stmt.SQL, "i.deleted_at IS NULL AND i.archived_at IS NULL")
+	require.Contains(t, stmt.SQL, "i.deleted_at IS NULL")
 	require.Contains(t, stmt.SQL, "LIMIT $1")
 	require.Equal(t, []any{51}, stmt.Args, "one extra row is fetched to detect another page")
 	requirePlaceholdersMatchArgs(t, stmt)
@@ -98,17 +98,14 @@ func TestInvoiceQueriesAreRestrictedToInvoices(t *testing.T) {
 
 func TestBuildInvoiceListQueryEverySortKeyAndDirection(t *testing.T) {
 	wantExpr := map[model.InvoiceSortKey]struct{ expr, cast string }{
-		model.SortAccountNumber:   {"c.account_number", "text"},
-		model.SortInvoiceNumber:   {"i.document_number", "text"},
-		model.SortCustomer:        {"lower(c.display_name)", "text"},
-		model.SortJob:             {"lower(coalesce(CASE WHEN j.id IS NULL", "text"},
-		model.SortBillingEmail:    {"lower(coalesce(i.billing_email, ''))", "text"},
-		model.SortDate:            {"i.document_date", "date"},
-		model.SortTotal:           {"i.total", "numeric"},
-		model.SortDiscount:        {"i.discount", "numeric"},
-		model.SortStatus:          {"i.status::text", "text"},
-		model.SortSignatureStatus: {"i.signature_status::text", "text"},
-		model.SortPaymentTerms:    {"lower(coalesce(pt.name, ''))", "text"},
+		model.SortAccountNumber: {"c.account_number", "text"},
+		model.SortInvoiceNumber: {"i.document_number", "text"},
+		model.SortCustomer:      {"lower(c.display_name)", "text"},
+		model.SortJob:           {"lower(coalesce(CASE WHEN j.id IS NULL", "text"},
+		model.SortBillingEmail:  {"lower(coalesce(i.billing_email, ''))", "text"},
+		model.SortDate:          {"i.document_date", "date"},
+		model.SortTotal:         {"i.total", "numeric"},
+		model.SortStatus:        {"i.status::text", "text"},
 	}
 	require.Len(t, wantExpr, len(model.InvoiceSortKeys), "every sort key must be covered by this test")
 
@@ -150,9 +147,8 @@ func TestBuildInvoiceListQueryLifecycle(t *testing.T) {
 		lifecycle model.Lifecycle
 		want      string
 	}{
-		{"active", model.LifecycleActive, "i.deleted_at IS NULL AND i.archived_at IS NULL"},
-		{"empty means active", "", "i.deleted_at IS NULL AND i.archived_at IS NULL"},
-		{"archived", model.LifecycleArchived, "i.deleted_at IS NULL AND i.archived_at IS NOT NULL"},
+		{"active", model.LifecycleActive, "i.deleted_at IS NULL"},
+		{"empty means active", "", "i.deleted_at IS NULL"},
 		{"deleted", model.LifecycleDeleted, "i.deleted_at IS NOT NULL"},
 	}
 
@@ -169,15 +165,12 @@ func TestBuildInvoiceListQueryLifecycle(t *testing.T) {
 
 func fullFilter() model.InvoiceFilter {
 	return model.InvoiceFilter{
-		DateFrom:        day(2026, 10, 1),
-		DateTo:          day(2026, 10, 31),
-		Lifecycle:       model.LifecycleActive,
-		Statuses:        []model.InvoiceStatus{model.InvoicePaid, model.InvoiceSent},
-		SignatureStatus: []model.SignatureStatus{model.SignatureSigned},
-		ServiceTypeIDs:  []int64{1, 2},
-		TagIDs:          []int64{3},
-		PaymentTermIDs:  []int64{4, 5},
-		Search:          "saliba",
+		DateFrom:       day(2026, 10, 1),
+		DateTo:         day(2026, 10, 31),
+		Lifecycle:      model.LifecycleActive,
+		Statuses:       []model.InvoiceStatus{model.InvoicePaid, model.InvoiceSent},
+		ServiceTypeIDs: []int64{1, 2},
+		Search:         "saliba",
 	}
 }
 
@@ -193,10 +186,7 @@ func TestBuildInvoiceListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 		day(2026, 10, 1),
 		day(2026, 10, 31),
 		[]string{"paid", "sent"},
-		[]string{"signed"},
 		[]int64{1, 2},
-		[]int64{3},
-		[]int64{4, 5},
 		"%saliba%",
 		"2026-10-12",
 		int64(9),
@@ -207,16 +197,13 @@ func TestBuildInvoiceListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 		"i.document_date >= $1::date",
 		"i.document_date <= $2::date",
 		"i.status::text = ANY($3::text[])",
-		"i.signature_status::text = ANY($4::text[])",
-		"j.service_type_id = ANY($5::bigint[])",
-		"tl.tag_id = ANY($6::bigint[])",
-		"i.payment_terms_id = ANY($7::bigint[])",
-		"i.document_number ILIKE $8",
-		"c.account_number ILIKE $8",
-		"c.display_name ILIKE $8",
-		"i.billing_email ILIKE $8",
-		"(($9::text)::date, $10::bigint)",
-		"LIMIT $11",
+		"j.service_type_id = ANY($4::bigint[])",
+		"i.document_number ILIKE $5",
+		"c.account_number ILIKE $5",
+		"c.display_name ILIKE $5",
+		"i.billing_email ILIKE $5",
+		"(($6::text)::date, $7::bigint)",
+		"LIMIT $8",
 	} {
 		require.Contains(t, stmt.SQL, want)
 	}
@@ -285,7 +272,6 @@ func TestBuildInvoiceListQueryNeverPutsCallerTextInSQL(t *testing.T) {
 	q := defaultQuery()
 	q.Filter.Search = hostile
 	q.Filter.Statuses = []model.InvoiceStatus{model.InvoiceStatus(hostile)}
-	q.Filter.SignatureStatus = []model.SignatureStatus{model.SignatureStatus(hostile)}
 	q.After = &model.InvoiceCursor{SortValue: hostile, ID: 1}
 
 	stmt, err := repository.BuildInvoiceListQuery(q)
@@ -319,8 +305,6 @@ func TestBuildInvoiceSummaryQuery(t *testing.T) {
 	require.Contains(t, stmt.SQL, "count(*)")
 	require.Contains(t, stmt.SQL, "CASE WHEN i.status = 'sent' THEN")
 	require.Contains(t, stmt.SQL, "p.deleted_at IS NULL AND p.status = 'paid'")
-	require.Contains(t, stmt.SQL, "FROM credit_applications ca JOIN credits cr ON cr.id = ca.credit_id", "credit applied reduces the balance")
-	require.Contains(t, stmt.SQL, "cp.credit_id = cr.id AND cp.status = 'paid'", "only credit that was paid for counts")
 	require.NotContains(t, stmt.SQL, "LATERAL", "payments must be summed per sent invoice, not joined for every invoice")
 	require.NotContains(t, stmt.SQL, "ORDER BY")
 	require.NotContains(t, stmt.SQL, "LIMIT")

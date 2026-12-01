@@ -42,7 +42,7 @@ func TestListDefaultsToThisMonthNewestFirstWithASummary(t *testing.T) {
 	require.Empty(t, res.NextCursor)
 	require.Equal(t, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), res.From)
 	require.Equal(t, time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC), res.To)
-	require.Equal(t, &model.TotalSaleSummary{Count: 12, Amount: 107506, WithoutTax: 91136}, res.Summary)
+	require.Equal(t, &model.TotalSaleSummary{Count: 12, Amount: 107506}, res.Summary)
 	require.Equal(t, "85031", res.Items[0].InvoiceNumber, "the newest sale first")
 }
 

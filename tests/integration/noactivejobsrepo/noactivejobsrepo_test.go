@@ -137,7 +137,6 @@ func TestPageSeedCustomersWithoutActiveJobs(t *testing.T) {
 	t.Run("a customer without jobs has no last service", func(t *testing.T) {
 		r := e.row(t, model.NoActiveJobsCustomers, "5002")
 		require.Nil(t, r.LastService)
-		require.Equal(t, model.CustomerStatusActive, r.Status)
 		require.NotNil(t, r.Phone)
 		require.Equal(t, "234325235234", *r.Phone)
 	})
@@ -263,29 +262,6 @@ func findAddress(t *testing.T, rows []model.NoActiveJobsRow, line1 string) model
 	return model.NoActiveJobsRow{}
 }
 
-func TestPageStatusFilter(t *testing.T) {
-	e := newEnv(t)
-	// # D, the inactive customer, has one unconfirmed job; cancelled, it no longer makes # D active
-	_, err := e.pool.Exec(context.Background(), `UPDATE jobs SET status = 'cancelled'
-		WHERE customer_id = (SELECT id FROM customers WHERE account_number = '63716')`)
-	require.NoError(t, err)
-
-	for _, grain := range []model.NoActiveJobsGrain{model.NoActiveJobsCustomers, model.NoActiveJobsLocations} {
-		t.Run(string(grain), func(t *testing.T) {
-			inactive := e.page(t, grain, model.NoActiveJobsFilter{Statuses: []model.CustomerStatus{model.CustomerStatusInactive}})
-			require.Equal(t, []string{"63716"}, accounts(inactive.Rows))
-			require.Equal(t, int64(1), inactive.Summary.Count)
-
-			two := e.page(t, grain, model.NoActiveJobsFilter{Statuses: []model.CustomerStatus{model.CustomerStatusInactive, model.CustomerStatusLead}})
-			require.ElementsMatch(t, []string{"63716", "63730"}, accounts(two.Rows))
-
-			archived := e.page(t, grain, model.NoActiveJobsFilter{Statuses: []model.CustomerStatus{model.CustomerStatusArchived}})
-			require.Empty(t, archived.Rows, "the only archived customer has an open job")
-			require.Equal(t, int64(0), archived.Summary.Count)
-		})
-	}
-}
-
 func TestPageSearch(t *testing.T) {
 	e := newEnv(t)
 
@@ -375,7 +351,6 @@ func TestPageSummaryEqualsTheUnpagedLength(t *testing.T) {
 	for _, grain := range []model.NoActiveJobsGrain{model.NoActiveJobsCustomers, model.NoActiveJobsLocations} {
 		for _, f := range []model.NoActiveJobsFilter{
 			{},
-			{Statuses: []model.CustomerStatus{model.CustomerStatusActive}},
 			{Search: "a"},
 		} {
 			page := e.page(t, grain, f)

@@ -27,7 +27,6 @@ const (
 	JobSortServiceType   JobSortKey = "service_type"
 	JobSortPhone         JobSortKey = "phone"
 	JobSortAddress       JobSortKey = "address"
-	JobSortSource        JobSortKey = "source"
 	JobSortInvoiceValue  JobSortKey = "invoice_value"
 	JobSortCreatedAt     JobSortKey = "created_at"
 	JobSortStatus        JobSortKey = "status"
@@ -35,7 +34,7 @@ const (
 
 // JobSortKeys lists every valid JobSortKey.
 var JobSortKeys = []JobSortKey{
-	JobSortCustomer, JobSortAccountNumber, JobSortServiceType, JobSortPhone, JobSortAddress, JobSortSource,
+	JobSortCustomer, JobSortAccountNumber, JobSortServiceType, JobSortPhone, JobSortAddress,
 	JobSortInvoiceValue, JobSortCreatedAt, JobSortStatus,
 }
 
@@ -54,9 +53,6 @@ type JobFilter struct {
 	CreatedFrom, CreatedBefore time.Time
 	Statuses                   []JobStatus
 	ServiceTypeIDs             []int64
-	LeadSourceIDs              []int64
-	// AssignedToIDs are the staff members the job is assigned to; an unassigned job matches only when it is empty.
-	AssignedToIDs []int64
 	// Search matches, case-insensitively and as a substring, the customer name, account number, service type name,
 	// phone, address line and city. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -88,10 +84,7 @@ type JobRow struct {
 	// Phone is the customer's first phone number, nil when the customer has none.
 	Phone *string
 	// Address is the job's own service location.
-	Address LookupAddress
-	// SourceID and Source describe where the job came from; both are nil when no lead source is recorded.
-	SourceID     *int64
-	Source       *string
+	Address      LookupAddress
 	InvoiceValue Money
 	CreatedAt    time.Time
 	Status       JobStatus
@@ -111,10 +104,4 @@ type JobPage struct {
 type JobSummary struct {
 	Count int64
 	Total Money
-}
-
-// LeadSource is a lead source option for the report's Source filter.
-type LeadSource struct {
-	ID   int64
-	Name string
 }

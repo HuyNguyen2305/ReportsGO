@@ -69,20 +69,19 @@ func listEstimates(ctx context.Context, conn db.DBTX, q model.EstimateQuery) ([]
 	out := make([]model.EstimateRow, 0, q.Limit+1)
 	for rows.Next() {
 		var (
-			row               model.EstimateRow
-			total             int64
-			status, signature string
+			row    model.EstimateRow
+			total  int64
+			status string
 		)
 		if err := rows.Scan(
 			&row.ID, &row.EstimateNumber, &row.AccountNumber, &row.CustomerID, &row.CustomerName,
-			&row.Phone, &row.BillingEmail, &row.CreatedBy, &row.Date,
-			&total, &status, &signature, &row.SortValue,
+			&row.Phone, &row.BillingEmail, &row.Date,
+			&total, &status, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan estimate report row: %w", err)
 		}
 		row.Total = model.Money(total)
 		row.Status = model.EstimateStatus(status)
-		row.Signature = model.SignatureStatus(signature)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {

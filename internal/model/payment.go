@@ -93,7 +93,7 @@ type PaymentRow struct {
 	CustomerID    int64
 	CustomerName  string
 	AccountNumber string
-	// InvoiceID and InvoiceNumber are set when the payment is for an invoice and nil when it is for a credit.
+	// InvoiceID and InvoiceNumber identify the invoice the payment is for.
 	InvoiceID     *int64
 	InvoiceNumber *string
 	Method        PaymentMethod

@@ -47,68 +47,6 @@ func (_m *MockCustomerRepository) EXPECT() *MockCustomerRepository_Expecter {
 	return &MockCustomerRepository_Expecter{mock: &_m.Mock}
 }
 
-// LeadSources provides a mock function for the type MockCustomerRepository
-func (_mock *MockCustomerRepository) LeadSources(ctx context.Context) ([]model.LeadSource, error) {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for LeadSources")
-	}
-
-	var r0 []model.LeadSource
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]model.LeadSource, error)); ok {
-		return returnFunc(ctx)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []model.LeadSource); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]model.LeadSource)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockCustomerRepository_LeadSources_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LeadSources'
-type MockCustomerRepository_LeadSources_Call struct {
-	*mock.Call
-}
-
-// LeadSources is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *MockCustomerRepository_Expecter) LeadSources(ctx any) *MockCustomerRepository_LeadSources_Call {
-	return &MockCustomerRepository_LeadSources_Call{Call: _e.mock.On("LeadSources", ctx)}
-}
-
-func (_c *MockCustomerRepository_LeadSources_Call) Run(run func(ctx context.Context)) *MockCustomerRepository_LeadSources_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockCustomerRepository_LeadSources_Call) Return(leadSources []model.LeadSource, err error) *MockCustomerRepository_LeadSources_Call {
-	_c.Call.Return(leadSources, err)
-	return _c
-}
-
-func (_c *MockCustomerRepository_LeadSources_Call) RunAndReturn(run func(ctx context.Context) ([]model.LeadSource, error)) *MockCustomerRepository_LeadSources_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Page provides a mock function for the type MockCustomerRepository
 func (_mock *MockCustomerRepository) Page(ctx context.Context, q model.CustomerQuery, withSummary bool) (model.CustomerPage, error) {
 	ret := _mock.Called(ctx, q, withSummary)

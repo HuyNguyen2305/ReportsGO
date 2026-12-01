@@ -83,9 +83,6 @@ func TestServiceLookupListTabAndDateRange(t *testing.T) {
 	}{
 		{"active defaults to the month", "", "", "", model.ServiceLookupActive, date(2026, 10, 1), date(2026, 11, 1)},
 		{"deleted defaults to the month", "deleted", "", "", model.ServiceLookupDeleted, date(2026, 10, 1), date(2026, 11, 1)},
-		{"work pool is open", "work_pool", "", "", model.ServiceLookupWorkPool, time.Time{}, time.Time{}},
-		{"case and blanks are ignored", " WORK_POOL ", "", "", model.ServiceLookupWorkPool, time.Time{}, time.Time{}},
-		{"an explicit range wins on the work pool", "work_pool", "2026-09-01", "2026-09-30", model.ServiceLookupWorkPool, date(2026, 9, 1), date(2026, 10, 1)},
 		{"only from leaves the end open", "", "2026-10-05", "", model.ServiceLookupActive, date(2026, 10, 5), time.Time{}},
 		{"only to leaves the start open", "", "", "2026-10-05", model.ServiceLookupActive, time.Time{}, date(2026, 10, 6)},
 	}
@@ -116,27 +113,22 @@ func TestServiceLookupListTabAndDateRange(t *testing.T) {
 	})
 }
 
-func TestServiceLookupListPoolRangeAndUnscheduledJobs(t *testing.T) {
+func TestServiceLookupListUnscheduledJobs(t *testing.T) {
 	tests := []struct {
-		name                         string
-		tab, from, to                string
-		wantUnscheduled              bool
-		wantPoolFrom, wantPoolBefore time.Time
+		name            string
+		tab, from, to   string
+		wantUnscheduled bool
 	}{
-		{"active, no dates: the month and unscheduled jobs, the pool open", "active", "", "", true, time.Time{}, time.Time{}},
-		{"deleted, no dates: the same", "deleted", "", "", true, time.Time{}, time.Time{}},
-		{"work pool, no dates: nothing is defaulted", "work_pool", "", "", false, time.Time{}, time.Time{}},
-		{"active with dates: no unscheduled jobs, the pool takes the range", "active", "2026-09-01", "2026-09-30", false, date(2026, 9, 1), date(2026, 10, 1)},
-		{"only from: the pool takes the open end", "active", "2026-10-05", "", false, date(2026, 10, 5), time.Time{}},
-		{"work pool with dates", "work_pool", "2026-09-01", "2026-09-30", false, date(2026, 9, 1), date(2026, 10, 1)},
+		{"active, no dates: the month and unscheduled jobs", "active", "", "", true},
+		{"deleted, no dates: the same", "deleted", "", "", true},
+		{"active with dates: no unscheduled jobs", "active", "2026-09-01", "2026-09-30", false},
+		{"only from: no unscheduled jobs", "active", "2026-10-05", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			q, _ := runServiceLookup(t, service.ListServiceLookupParams{Tab: tt.tab, From: tt.from, To: tt.to}, nil)
 
 			require.Equal(t, tt.wantUnscheduled, q.Filter.IncludeUnscheduled)
-			require.Equal(t, tt.wantPoolFrom, q.Filter.PoolScheduledFrom)
-			require.Equal(t, tt.wantPoolBefore, q.Filter.PoolScheduledBefore)
 		})
 	}
 }
@@ -145,15 +137,11 @@ func TestServiceLookupListNormalizesFilters(t *testing.T) {
 	q, _ := runServiceLookup(t, service.ListServiceLookupParams{
 		Status:      []string{" CONFIRMED ", "completed", "confirmed", ""},
 		ServiceType: []string{"5", " 3 ", "5"},
-		AssignedTo:  []string{"2", "2", "1"},
-		Tag:         []string{"4", "1", "4"},
 		Search:      "  elm ",
 	}, nil)
 
 	require.Equal(t, []model.JobStatus{model.JobConfirmed, model.JobCompleted}, q.Filter.Statuses)
 	require.Equal(t, []int64{5, 3}, q.Filter.ServiceTypeIDs)
-	require.Equal(t, []int64{2, 1}, q.Filter.AssignedToIDs)
-	require.Equal(t, []int64{4, 1}, q.Filter.TagIDs)
 	require.Equal(t, "elm", q.Filter.Search)
 }
 
@@ -165,9 +153,9 @@ func TestServiceLookupListSort(t *testing.T) {
 	}{
 		{"neither: earliest scheduled first", "", "", model.ServiceLookupSort{Key: model.ServiceLookupSortScheduledAt}},
 		{"a key alone is ascending", "invoice_value", "", model.ServiceLookupSort{Key: model.ServiceLookupSortInvoiceValue}},
-		{"a key and desc", "without_tax", "desc", model.ServiceLookupSort{Key: model.ServiceLookupSortWithoutTax, Desc: true}},
+		{"a key and desc", "city", "desc", model.ServiceLookupSort{Key: model.ServiceLookupSortCity, Desc: true}},
 		{"an order alone sorts by schedule", "", "desc", model.ServiceLookupSort{Key: model.ServiceLookupSortScheduledAt, Desc: true}},
-		{"case is ignored", " Assigned_To ", " DESC ", model.ServiceLookupSort{Key: model.ServiceLookupSortAssignedTo, Desc: true}},
+		{"case is ignored", " Status ", " DESC ", model.ServiceLookupSort{Key: model.ServiceLookupSortStatus, Desc: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -228,8 +216,8 @@ func TestServiceLookupListFollowsACursor(t *testing.T) {
 }
 
 func TestServiceLookupListSummaryComesFromTheRepositoryOnTheFirstPage(t *testing.T) {
-	want := &model.ServiceLookupSummary{Count: 33, InvoiceValue: 161126, WithoutTax: 158260,
-		Tabs: model.ServiceLookupTabCounts{Active: 33, WorkPool: 3, Deleted: 1}}
+	want := &model.ServiceLookupSummary{Count: 33, InvoiceValue: 161126,
+		Tabs: model.ServiceLookupTabCounts{Active: 33, Deleted: 1}}
 	repo := servicemocks.NewMockServiceLookupRepository(t)
 	repo.EXPECT().Page(mock.Anything, mock.Anything, true).Return(model.ServiceLookupPage{Summary: want}, nil).Once()
 
@@ -246,16 +234,14 @@ func TestServiceLookupListRejectsInvalidInput(t *testing.T) {
 		field string
 		msg   string
 	}{
-		{"unknown tab", service.ListServiceLookupParams{Tab: "archived"}, "tab", "must be one of: active, work_pool, deleted"},
+		{"unknown tab", service.ListServiceLookupParams{Tab: "archived"}, "tab", "must be one of: active, deleted"},
 		{"bad from", service.ListServiceLookupParams{From: "10/01/2026"}, "from", "must be a date in YYYY-MM-DD format"},
 		{"to before from", service.ListServiceLookupParams{From: "2026-10-05", To: "2026-10-04"}, "to", "must not be before from"},
 		{"unknown status", service.ListServiceLookupParams{Status: []string{"done"}}, "status", "must be one of: unconfirmed, confirmed, completed, cancelled"},
 		{"service type not a number", service.ListServiceLookupParams{ServiceType: []string{"abc"}}, "service_type", "must be positive whole numbers"},
-		{"assigned to zero", service.ListServiceLookupParams{AssignedTo: []string{"0"}}, "assigned_to", "must be positive whole numbers"},
-		{"tag not a number", service.ListServiceLookupParams{Tag: []string{"x"}}, "tag", "must be positive whole numbers"},
 		{"search too long", service.ListServiceLookupParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
 		{"unknown sort", service.ListServiceLookupParams{Sort: "total"}, "sort",
-			"must be one of: customer, service_type, scheduled_at, address, city, zip, county, invoice_value, without_tax, status, assigned_to"},
+			"must be one of: customer, service_type, scheduled_at, address, city, zip, county, invoice_value, status"},
 		{"bad order", service.ListServiceLookupParams{Order: "up"}, "order", "must be asc or desc"},
 		{"limit zero", service.ListServiceLookupParams{Limit: "0"}, "limit", "must be a whole number between 1 and 200"},
 		{"garbage cursor", service.ListServiceLookupParams{Cursor: "not-a-cursor"}, "cursor", "is not a valid cursor"},
@@ -293,47 +279,27 @@ func TestServiceLookupListWrapsStorageErrors(t *testing.T) {
 
 func TestServiceLookupFilterOptions(t *testing.T) {
 	types := []model.ServiceType{{ID: 1, Name: "Pool Cleaning"}}
-	staff := []model.StaffOption{{ID: 2, Name: "thon nguyen"}}
-	tags := []model.JobTag{{ID: 3, Name: "VIP"}}
 
-	t.Run("returns all three lists", func(t *testing.T) {
+	t.Run("returns the service types", func(t *testing.T) {
 		repo := servicemocks.NewMockServiceLookupRepository(t)
 		repo.EXPECT().ServiceTypes(mock.Anything).Return(types, nil).Once()
-		repo.EXPECT().Staff(mock.Anything).Return(staff, nil).Once()
-		repo.EXPECT().Tags(mock.Anything).Return(tags, nil).Once()
 
 		opts, err := service.NewServiceLookupService(repo, fixedClock(october21)).FilterOptions(context.Background())
 
 		require.NoError(t, err)
-		require.Equal(t, &service.ServiceLookupFilterOptions{ServiceTypes: types, Staff: staff, Tags: tags}, opts)
+		require.Equal(t, &service.ServiceLookupFilterOptions{ServiceTypes: types}, opts)
 	})
 
-	boom := errors.New("down")
-	failures := map[string]func(*servicemocks.MockServiceLookupRepository){
-		"service types": func(r *servicemocks.MockServiceLookupRepository) {
-			r.EXPECT().ServiceTypes(mock.Anything).Return(nil, boom).Once()
-		},
-		"staff": func(r *servicemocks.MockServiceLookupRepository) {
-			r.EXPECT().ServiceTypes(mock.Anything).Return(types, nil).Once()
-			r.EXPECT().Staff(mock.Anything).Return(nil, boom).Once()
-		},
-		"tags": func(r *servicemocks.MockServiceLookupRepository) {
-			r.EXPECT().ServiceTypes(mock.Anything).Return(types, nil).Once()
-			r.EXPECT().Staff(mock.Anything).Return(staff, nil).Once()
-			r.EXPECT().Tags(mock.Anything).Return(nil, boom).Once()
-		},
-	}
-	for name, setup := range failures {
-		t.Run("wraps a "+name+" error", func(t *testing.T) {
-			repo := servicemocks.NewMockServiceLookupRepository(t)
-			setup(repo)
+	t.Run("wraps a service types error", func(t *testing.T) {
+		boom := errors.New("down")
+		repo := servicemocks.NewMockServiceLookupRepository(t)
+		repo.EXPECT().ServiceTypes(mock.Anything).Return(nil, boom).Once()
 
-			_, err := service.NewServiceLookupService(repo, fixedClock(october21)).FilterOptions(context.Background())
+		_, err := service.NewServiceLookupService(repo, fixedClock(october21)).FilterOptions(context.Background())
 
-			require.ErrorIs(t, err, boom)
-			require.Contains(t, err.Error(), "load filter options")
-		})
-	}
+		require.ErrorIs(t, err, boom)
+		require.Contains(t, err.Error(), "load filter options")
+	})
 }
 
 // the cursor tests -------------------------------------------------------------------------------------------------
@@ -347,9 +313,7 @@ var serviceLookupSortValue = map[model.ServiceLookupSortKey]string{
 	model.ServiceLookupSortZip:          "78701",
 	model.ServiceLookupSortCounty:       "travis county",
 	model.ServiceLookupSortInvoiceValue: "1234.50",
-	model.ServiceLookupSortWithoutTax:   "1121.00",
 	model.ServiceLookupSortStatus:       "confirmed",
-	model.ServiceLookupSortAssignedTo:   "thọ nguyễn quang",
 }
 
 func TestServiceLookupCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
@@ -377,7 +341,6 @@ func TestServiceLookupCursorAcceptsTheUnscheduledAndEmptyValues(t *testing.T) {
 		value string
 	}{
 		{model.ServiceLookupSortScheduledAt, "0001-01-01T00:00:00.000000Z"},
-		{model.ServiceLookupSortAssignedTo, ""},
 		{model.ServiceLookupSortCounty, ""},
 	} {
 		t.Run(string(tt.key), func(t *testing.T) {
@@ -396,7 +359,6 @@ func TestServiceLookupCursorRejectsInvalidCursors(t *testing.T) {
 	customerAsc := model.ServiceLookupSort{Key: model.ServiceLookupSortCustomer}
 	scheduledAsc := model.ServiceLookupSort{Key: model.ServiceLookupSortScheduledAt}
 	valueAsc := model.ServiceLookupSort{Key: model.ServiceLookupSortInvoiceValue}
-	withoutTaxAsc := model.ServiceLookupSort{Key: model.ServiceLookupSortWithoutTax}
 
 	tests := []struct {
 		name string
@@ -411,7 +373,6 @@ func TestServiceLookupCursorRejectsInvalidCursors(t *testing.T) {
 		{"another direction", encode(`{"k":"customer","d":true,"v":"a","id":1}`), customerAsc},
 		{"scheduled that is not a timestamp", encode(`{"k":"scheduled_at","d":false,"v":"2026-10-15","id":1}`), scheduledAsc},
 		{"value that is not money", encode(`{"k":"invoice_value","d":false,"v":"abc","id":1}`), valueAsc},
-		{"without tax with three decimals", encode(`{"k":"without_tax","d":false,"v":"1.234","id":1}`), withoutTaxAsc},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

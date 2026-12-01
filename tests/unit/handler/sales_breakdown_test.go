@@ -68,10 +68,10 @@ func TestSalesBreakdownListResponseJSONContract(t *testing.T) {
 		Limit: 50, HasMore: true, NextCursor: "opaque-cursor",
 		Unassigned: &unassigned,
 		Summary:    &model.SalesBreakdownSummary{Count: 1, SalesBreakdownAmounts: amounts(81106, 82106)},
-		Type:       model.SalesBreakdownRevenue, By: model.SalesBreakdownBySource, Year: 2026,
+		Type:       model.SalesBreakdownRevenue, By: model.SalesBreakdownByItem, Year: 2026,
 	}, nil).Once()
 
-	rec := do(salesBreakdownEngine(svc), http.MethodGet, salesBreakdownPath+"?type=revenue&by=source", "")
+	rec := do(salesBreakdownEngine(svc), http.MethodGet, salesBreakdownPath+"?type=revenue&by=item", "")
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{
@@ -79,11 +79,11 @@ func TestSalesBreakdownListResponseJSONContract(t *testing.T) {
 			{"id": 1, "name": "Facebook", "account_number": null,
 			 "months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","152.26","0.00","0.00"], "total": "152.26"}
 		],
-		"unassigned": {"label": "Revenue w/o a source",
+		"unassigned": {"label": "Revenue w/o items",
 			"months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","10.00","658.80","0.00","0.00"], "total": "668.80"},
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
 		"summary": {"count": 1, "months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","811.06","0.00","0.00"], "total": "821.06"},
-		"year": 2026, "type": "revenue", "by": "source"
+		"year": 2026, "type": "revenue", "by": "item"
 	}`, rec.Body.String())
 }
 
@@ -114,12 +114,8 @@ func TestSalesBreakdownUnassignedLabels(t *testing.T) {
 	}{
 		{model.SalesBreakdownForecast, model.SalesBreakdownByService, "Sales forecast w/o services"},
 		{model.SalesBreakdownRevenue, model.SalesBreakdownByService, "Additional invoice revenue"},
-		{model.SalesBreakdownForecast, model.SalesBreakdownBySource, "Sales forecast w/o source"},
-		{model.SalesBreakdownRevenue, model.SalesBreakdownBySource, "Revenue w/o a source"},
-		{model.SalesBreakdownForecast, model.SalesBreakdownByStaff, "Other (no job or nobody assigned)"},
 		{model.SalesBreakdownRevenue, model.SalesBreakdownByItem, "Revenue w/o items"},
 		{model.SalesBreakdownForecast, model.SalesBreakdownByItem, "Sales forecast w/o items"},
-		{model.SalesBreakdownRevenue, model.SalesBreakdownByTag, "Untagged"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.ty)+" "+string(tt.by), func(t *testing.T) {
@@ -149,7 +145,6 @@ func TestSalesBreakdownListQueryParsing(t *testing.T) {
 		{"repeated and comma separated", "?group=1,2&group=3&method=cash,card",
 			service.ListSalesBreakdownParams{Group: []string{"1", "2", "3"}, Method: []string{"cash", "card"}}},
 		{"blanks are dropped", "?group=,&method=", service.ListSalesBreakdownParams{}},
-		{"a negative id is passed on for the service to judge", "?by=tag&group=-3,2", service.ListSalesBreakdownParams{By: "tag", Group: []string{"-3", "2"}}},
 		{"sql text is just text", "?q=%27%3B+DROP+TABLE+payments%3B--", service.ListSalesBreakdownParams{Search: "'; DROP TABLE payments;--"}},
 	}
 
@@ -273,9 +268,6 @@ func TestSalesBreakdownFiltersResponseJSONContract(t *testing.T) {
 	svc.EXPECT().FilterOptions(mock.Anything).Return(&model.SalesBreakdownGroupOptions{
 		ServiceTypes: []model.ServiceType{{ID: 1, Name: "Bi-Monthly Service"}},
 		Items:        []model.ItemOption{{ID: 7, Name: "Travel Fee"}},
-		Staff:        []model.StaffOption{{ID: 2, Name: "thon nguyen"}},
-		Sources:      []model.LeadSource{{ID: 3, Name: "Facebook"}},
-		Tags:         []model.JobTag{{ID: -1, Name: "a"}, {ID: 1, Name: "VIP"}},
 	}, nil).Once()
 
 	rec := do(salesBreakdownEngine(svc), http.MethodGet, salesBreakdownPath+"/filters", "")
@@ -283,15 +275,12 @@ func TestSalesBreakdownFiltersResponseJSONContract(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{
 		"types": ["forecast", "revenue"],
-		"bys": ["client", "service", "item", "staff", "source", "tag"],
-		"measures": ["collected", "collected_without_tax"],
+		"bys": ["client", "service", "item"],
+		"measures": ["collected"],
 		"methods": ["cash", "check", "card", "other"],
 		"groups": {
 			"service": [{"id": 1, "name": "Bi-Monthly Service"}],
-			"item": [{"id": 7, "name": "Travel Fee"}],
-			"staff": [{"id": 2, "name": "thon nguyen"}],
-			"source": [{"id": 3, "name": "Facebook"}],
-			"tag": [{"id": -1, "name": "a"}, {"id": 1, "name": "VIP"}]
+			"item": [{"id": 7, "name": "Travel Fee"}]
 		},
 		"sort_keys": ["name", "account_number", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "total"],
 		"default_sort": {"key": "name", "order": "asc"},
@@ -306,7 +295,7 @@ func TestSalesBreakdownFiltersWithNothingIsEmptyLists(t *testing.T) {
 
 	rec := do(salesBreakdownEngine(svc), http.MethodGet, salesBreakdownPath+"/filters", "")
 
-	for _, list := range []string{"service", "item", "staff", "source", "tag"} {
+	for _, list := range []string{"service", "item"} {
 		require.Contains(t, rec.Body.String(), `"`+list+`":[]`)
 	}
 }
@@ -330,31 +319,4 @@ func TestSalesBreakdownOnlyGetIsAllowed(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestSalesBreakdownTagRowsOfAnInvoiceOnlyTagHaveANegativeID(t *testing.T) {
-	svc := handlermocks.NewMockSalesBreakdownService(t)
-	svc.EXPECT().List(mock.Anything, mock.Anything).Return(&service.ListSalesBreakdownResult{
-		Items: []model.SalesBreakdownRow{
-			{ID: -2, Name: "Rush", SalesBreakdownAmounts: amounts(4000, 4000)},
-			{ID: 1, Name: "VIP"},
-		},
-		Limit: 50, Type: model.SalesBreakdownForecast, By: model.SalesBreakdownByTag, Year: 2026,
-	}, nil).Once()
-
-	rec := do(salesBreakdownEngine(svc), http.MethodGet, salesBreakdownPath+"?type=forecast&by=tag&cursor=x", "")
-
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.JSONEq(t, `{
-		"data": [
-			{"id": -2, "name": "Rush", "account_number": null,
-			 "months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","40.00","0.00","0.00"], "total": "40.00"},
-			{"id": 1, "name": "VIP", "account_number": null,
-			 "months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00"], "total": "0.00"}
-		],
-		"unassigned": null,
-		"page": {"limit": 50, "has_more": false, "next_cursor": null},
-		"summary": null,
-		"year": 2026, "type": "forecast", "by": "tag"
-	}`, rec.Body.String())
 }

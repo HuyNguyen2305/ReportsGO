@@ -68,7 +68,7 @@ func TestPaymentListResponseJSONContract(t *testing.T) {
 				Amount: 2000, Date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), Status: model.PaymentFailed,
 			},
 			{
-				ID: 13, CustomerID: 8, CustomerName: "Customer 4", AccountNumber: "63707",
+				ID: 13, CustomerID: 8, CustomerName: "Customer 4", AccountNumber: "63707", InvoiceID: int64Ptr(42), InvoiceNumber: strPtr("85005"),
 				Method: model.MethodCheck, Amount: 10000050,
 				Date: time.Date(2026, 10, 14, 0, 0, 0, 0, time.UTC), Status: model.PaymentPaid,
 			},
@@ -93,7 +93,7 @@ func TestPaymentListResponseJSONContract(t *testing.T) {
 			},
 			{
 				"id": 13, "customer": {"id": 8, "name": "Customer 4"}, "account_number": "63707",
-				"payment_for": {"type": "credit", "invoice_id": null, "label": "Credit"},
+				"payment_for": {"type": "invoice", "invoice_id": 42, "label": "85005"},
 				"method": {"type": "check", "card_brand": null, "card_last4": null},
 				"amount": "100000.50", "payment_date": "2026-10-14", "status": "paid"
 			}
@@ -328,7 +328,6 @@ func TestPaymentRoutes(t *testing.T) {
 		{"unknown subpath", http.MethodGet, paymentsPath + "/nope", http.StatusNotFound, "not_found"},
 		{"not under the reports prefix", http.MethodGet, "/payments", http.StatusNotFound, "not_found"},
 		{"invoice routes are not served by this handler", http.MethodGet, invoicesPath, http.StatusNotFound, "not_found"},
-		{"document routes are not served by this handler", http.MethodGet, documentsPath, http.StatusNotFound, "not_found"},
 	}
 
 	for _, tt := range tests {

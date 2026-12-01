@@ -24,15 +24,11 @@ const (
 	SalesBreakdownByClient  SalesBreakdownBy = "client"
 	SalesBreakdownByService SalesBreakdownBy = "service"
 	SalesBreakdownByItem    SalesBreakdownBy = "item"
-	SalesBreakdownByStaff   SalesBreakdownBy = "staff"
-	SalesBreakdownBySource  SalesBreakdownBy = "source"
-	SalesBreakdownByTag     SalesBreakdownBy = "tag"
 )
 
 // SalesBreakdownBys lists every valid SalesBreakdownBy.
 var SalesBreakdownBys = []SalesBreakdownBy{
 	SalesBreakdownByClient, SalesBreakdownByService, SalesBreakdownByItem,
-	SalesBreakdownByStaff, SalesBreakdownBySource, SalesBreakdownByTag,
 }
 
 // SalesBreakdownMeasure is the amount Revenue adds up.
@@ -40,12 +36,11 @@ type SalesBreakdownMeasure string
 
 // Revenue measures.
 const (
-	SalesBreakdownCollected           SalesBreakdownMeasure = "collected"
-	SalesBreakdownCollectedWithoutTax SalesBreakdownMeasure = "collected_without_tax"
+	SalesBreakdownCollected SalesBreakdownMeasure = "collected"
 )
 
 // SalesBreakdownMeasures lists every valid SalesBreakdownMeasure.
-var SalesBreakdownMeasures = []SalesBreakdownMeasure{SalesBreakdownCollected, SalesBreakdownCollectedWithoutTax}
+var SalesBreakdownMeasures = []SalesBreakdownMeasure{SalesBreakdownCollected}
 
 // SalesBreakdownSortKey names a column the grid can be sorted by. It is a closed set: the repository maps each key to
 // a fixed SQL expression, so no caller-supplied text ever reaches the SQL.
@@ -103,7 +98,7 @@ type SalesBreakdownFilter struct {
 	MonthStarts [13]time.Time
 	// YearFrom and YearTo are January 1 and December 31 of Year, for the plain calendar dates of invoices and payments.
 	YearFrom, YearTo time.Time
-	// GroupIDs keeps only these groups (clients, service types, items, staff, sources or tags). Empty means all.
+	// GroupIDs keeps only these groups (clients, service types or items). Empty means all.
 	GroupIDs []int64
 	// Measure and Methods apply to Revenue only.
 	Measure SalesBreakdownMeasure
@@ -164,9 +159,6 @@ type SalesBreakdownPage struct {
 type SalesBreakdownGroupOptions struct {
 	ServiceTypes []ServiceType
 	Items        []ItemOption
-	Staff        []StaffOption
-	Sources      []LeadSource
-	Tags         []JobTag
 }
 
 // ItemOption is a catalog item option for the group filter.

@@ -106,13 +106,13 @@ func TestSalesBreakdownListMonthsAreReadInTheClocksZone(t *testing.T) {
 
 func TestSalesBreakdownListNormalizesFilters(t *testing.T) {
 	q, _ := runSalesBreakdown(t, service.ListSalesBreakdownParams{
-		Type: "revenue", By: "staff", Year: " 2025 ", Group: []string{"2", " 1 ", "2"},
-		Measure: " COLLECTED_WITHOUT_TAX ", Method: []string{"Card", "cash", "card"}, Search: "  thon ",
+		Type: "revenue", By: "item", Year: " 2025 ", Group: []string{"2", " 1 ", "2"},
+		Measure: " COLLECTED ", Method: []string{"Card", "cash", "card"}, Search: "  thon ",
 	}, nil)
 
 	require.Equal(t, 2025, q.Filter.Year)
 	require.Equal(t, []int64{2, 1}, q.Filter.GroupIDs)
-	require.Equal(t, model.SalesBreakdownCollectedWithoutTax, q.Filter.Measure)
+	require.Equal(t, model.SalesBreakdownCollected, q.Filter.Measure)
 	require.Equal(t, []model.PaymentMethod{model.MethodCard, model.MethodCash}, q.Filter.Methods)
 	require.Equal(t, "thon", q.Filter.Search)
 }
@@ -126,7 +126,7 @@ func TestSalesBreakdownListSort(t *testing.T) {
 	}{
 		{"neither: name A to Z", "client", "", "", model.SalesBreakdownSort{Key: model.SalesBreakdownSortName}},
 		{"a month alone is ascending", "client", "oct", "", model.SalesBreakdownSort{Key: model.SalesBreakdownSortOct}},
-		{"the total, biggest first", "tag", "total", "desc", model.SalesBreakdownSort{Key: model.SalesBreakdownSortTotal, Desc: true}},
+		{"the total, biggest first", "service", "total", "desc", model.SalesBreakdownSort{Key: model.SalesBreakdownSortTotal, Desc: true}},
 		{"an order alone sorts by name", "item", "", "desc", model.SalesBreakdownSort{Key: model.SalesBreakdownSortName, Desc: true}},
 		{"the account number of clients", "client", "Account_Number", "", model.SalesBreakdownSort{Key: model.SalesBreakdownSortAccountNumber}},
 	}
@@ -203,7 +203,7 @@ func TestSalesBreakdownListPassesTheSummaryAndUnassignedLine(t *testing.T) {
 	repo.EXPECT().Page(mock.Anything, mock.Anything, true).
 		Return(model.SalesBreakdownPage{Summary: summary, Unassigned: unassigned}, nil).Once()
 
-	res, err := service.NewSalesBreakdownService(repo, fixedClock(october21)).List(context.Background(), revenueBy("source"))
+	res, err := service.NewSalesBreakdownService(repo, fixedClock(october21)).List(context.Background(), revenueBy("item"))
 
 	require.NoError(t, err)
 	require.Equal(t, summary, res.Summary)
@@ -220,15 +220,15 @@ func TestSalesBreakdownListRejectsInvalidInput(t *testing.T) {
 		{"type is required", service.ListSalesBreakdownParams{By: "client"}, "type", "is required"},
 		{"by is required", service.ListSalesBreakdownParams{Type: "revenue"}, "by", "is required"},
 		{"unknown type", service.ListSalesBreakdownParams{Type: "budget", By: "client"}, "type", "must be one of: forecast, revenue"},
-		{"unknown by", service.ListSalesBreakdownParams{Type: "revenue", By: "region"}, "by", "must be one of: client, service, item, staff, source, tag"},
+		{"unknown by", service.ListSalesBreakdownParams{Type: "revenue", By: "region"}, "by", "must be one of: client, service, item"},
 		{"year not a number", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Year: "next"}, "year", "must be a year between 2000 and 2100"},
 		{"year too early", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Year: "1999"}, "year", "must be a year between 2000 and 2100"},
 		{"year too late", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Year: "2101"}, "year", "must be a year between 2000 and 2100"},
 		{"measure on the forecast", service.ListSalesBreakdownParams{Type: "forecast", By: "client", Measure: "collected"}, "measure", "can only be used with type revenue"},
 		{"method on the forecast", service.ListSalesBreakdownParams{Type: "forecast", By: "client", Method: []string{"card"}}, "method", "can only be used with type revenue"},
-		{"unknown measure", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Measure: "invoiced"}, "measure", "must be one of: collected, collected_without_tax"},
+		{"unknown measure", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Measure: "invoiced"}, "measure", "must be one of: collected"},
 		{"unknown method", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Method: []string{"wire"}}, "method", "must be one of: cash, check, card, other"},
-		{"group not a number", service.ListSalesBreakdownParams{Type: "revenue", By: "tag", Group: []string{"x"}}, "group", "must be whole numbers other than zero"},
+		{"group not a number", service.ListSalesBreakdownParams{Type: "revenue", By: "service", Group: []string{"x"}}, "group", "must be positive whole numbers"},
 		{"search too long", service.ListSalesBreakdownParams{Type: "revenue", By: "client", Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
 		{"account number outside clients", service.ListSalesBreakdownParams{Type: "revenue", By: "item", Sort: "account_number"}, "sort",
 			"must be one of: name, jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total"},
@@ -271,7 +271,7 @@ func TestSalesBreakdownListWrapsStorageErrors(t *testing.T) {
 
 func TestSalesBreakdownFilterOptions(t *testing.T) {
 	t.Run("returns the group options", func(t *testing.T) {
-		want := model.SalesBreakdownGroupOptions{Tags: []model.JobTag{{ID: 1, Name: "VIP"}}}
+		want := model.SalesBreakdownGroupOptions{ServiceTypes: []model.ServiceType{{ID: 1, Name: "Initial Service"}}}
 		repo := servicemocks.NewMockSalesBreakdownRepository(t)
 		repo.EXPECT().GroupOptions(mock.Anything).Return(want, nil).Once()
 
@@ -342,19 +342,7 @@ func TestSalesBreakdownCursorRejectsInvalidCursors(t *testing.T) {
 	}
 }
 
-func TestSalesBreakdownListGroupIDsOfTheTagGrouping(t *testing.T) {
-	t.Run("a tag that exists only on invoices has a negative id", func(t *testing.T) {
-		q, _ := runSalesBreakdown(t, service.ListSalesBreakdownParams{Type: "revenue", By: "tag", Group: []string{"3", "-2"}}, nil)
-		require.Equal(t, []int64{3, -2}, q.Filter.GroupIDs)
-	})
-
-	t.Run("zero is never an id", func(t *testing.T) {
-		got := rejectsSalesBreakdown(t, service.ListSalesBreakdownParams{Type: "revenue", By: "tag", Group: []string{"0"}})
-		require.Equal(t, "must be whole numbers other than zero", got["group"])
-	})
-
-	t.Run("the other groupings take positive ids only", func(t *testing.T) {
-		got := rejectsSalesBreakdown(t, service.ListSalesBreakdownParams{Type: "revenue", By: "staff", Group: []string{"-2"}})
-		require.Equal(t, "must be positive whole numbers", got["group"])
-	})
+func TestSalesBreakdownListGroupIDsArePositive(t *testing.T) {
+	got := rejectsSalesBreakdown(t, service.ListSalesBreakdownParams{Type: "revenue", By: "item", Group: []string{"-2"}})
+	require.Equal(t, "must be positive whole numbers", got["group"])
 }

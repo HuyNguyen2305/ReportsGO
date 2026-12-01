@@ -38,10 +38,9 @@ func TestBuildTotalSalesListQueryDefault(t *testing.T) {
 	require.Contains(t, stmt.SQL, "FROM billing_documents i")
 	require.Contains(t, stmt.SQL, "JOIN customers c ON c.id = i.customer_id")
 	require.Contains(t, stmt.SQL, "LEFT JOIN LATERAL")
-	require.Contains(t, stmt.SQL, "FROM invoice_tax_lines l WHERE l.invoice_id = i.id")
 	require.Contains(t, stmt.SQL, "p.invoice_id = i.id AND p.deleted_at IS NULL AND p.status = 'paid'")
 	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice'")
-	require.Contains(t, stmt.SQL, "i.deleted_at IS NULL AND i.archived_at IS NULL", "only active invoices are sales")
+	require.Contains(t, stmt.SQL, "i.deleted_at IS NULL", "only active invoices are sales")
 	require.Contains(t, stmt.SQL, "i.status::text = ANY($1::text[])", "only sent and paid invoices are sales")
 	require.Contains(t, stmt.SQL, "ORDER BY i.document_date DESC, i.id DESC")
 	require.Contains(t, stmt.SQL, "LIMIT $2")
@@ -49,27 +48,25 @@ func TestBuildTotalSalesListQueryDefault(t *testing.T) {
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
-func TestBuildTotalSalesListQuerySelectsAmountAndAmountWithoutTax(t *testing.T) {
+func TestBuildTotalSalesListQuerySelectsAmountAndDerivedStatus(t *testing.T) {
 	stmt, err := repository.BuildTotalSalesListQuery(defaultTotalSaleQuery())
 	require.NoError(t, err)
 
 	require.Contains(t, stmt.SQL, "(i.total * 100)::bigint")
-	require.Contains(t, stmt.SQL, "((i.total - tx.tax) * 100)::bigint")
 	require.Contains(t, stmt.SQL, derivedStatus)
-	require.Contains(t, stmt.SQL, "WHEN pay.paid + app.applied > 0 AND pay.paid + app.applied >= i.total THEN 'paid'")
-	require.Contains(t, stmt.SQL, "WHEN pay.paid + app.applied > 0 THEN 'partial'")
+	require.Contains(t, stmt.SQL, "WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'")
+	require.Contains(t, stmt.SQL, "WHEN pay.paid > 0 THEN 'partial'")
 	require.Contains(t, stmt.SQL, "ELSE 'sent' END")
 }
 
 func TestBuildTotalSalesListQueryEverySortKeyAndDirection(t *testing.T) {
-	statusExpr := "(CASE\n    WHEN i.status = 'paid' THEN 'paid'\n    WHEN pay.paid + app.applied > 0 AND pay.paid + app.applied >= i.total THEN 'paid'\n    WHEN pay.paid + app.applied > 0 THEN 'partial'\n    ELSE 'sent' END)"
+	statusExpr := "(CASE\n    WHEN i.status = 'paid' THEN 'paid'\n    WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'\n    WHEN pay.paid > 0 THEN 'partial'\n    ELSE 'sent' END)"
 	wantExpr := map[model.TotalSaleSortKey]struct{ expr, cast string }{
 		model.TotalSaleSortInvoiceNumber: {"i.document_number", "text"},
 		model.TotalSaleSortCustomer:      {"lower(c.display_name)", "text"},
 		model.TotalSaleSortDate:          {"i.document_date", "date"},
 		model.TotalSaleSortStatus:        {statusExpr, "text"},
 		model.TotalSaleSortAmount:        {"i.total", "numeric"},
-		model.TotalSaleSortWithoutTax:    {"(i.total - tx.tax)", "numeric"},
 	}
 	require.Len(t, wantExpr, len(model.TotalSaleSortKeys), "every key must be covered by this test")
 
@@ -216,7 +213,6 @@ func TestBuildTotalSalesSummaryQuery(t *testing.T) {
 
 	require.Contains(t, stmt.SQL, "SELECT count(*)")
 	require.Contains(t, stmt.SQL, "COALESCE(SUM(i.total * 100), 0)::bigint")
-	require.Contains(t, stmt.SQL, "COALESCE(SUM((i.total - tx.tax) * 100), 0)::bigint")
 	require.NotContains(t, stmt.SQL, "ORDER BY")
 	require.NotContains(t, stmt.SQL, "LIMIT")
 	requirePlaceholdersMatchArgs(t, stmt)

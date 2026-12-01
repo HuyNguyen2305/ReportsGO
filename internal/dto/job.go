@@ -2,7 +2,7 @@ package dto
 
 // JobResponse is one line of the New Jobs report. InvoiceValue is a decimal string and CreatedAt is always UTC
 // with six fractional digits, for example "2026-10-22T08:15:30.123456Z". Phone is the customer's first phone number,
-// null when there is none; Address is the job's service location. Source is null when the job has no lead source.
+// null when there is none; Address is the job's service location.
 type JobResponse struct {
 	ID            int64                        `json:"id"`
 	Customer      CustomerRef                  `json:"customer"`
@@ -10,7 +10,6 @@ type JobResponse struct {
 	ServiceType   OptionResponse               `json:"service_type"`
 	Phone         *string                      `json:"phone"`
 	Address       ServiceLookupAddressResponse `json:"address"`
-	Source        *OptionResponse              `json:"source"`
 	InvoiceValue  string                       `json:"invoice_value"`
 	CreatedAt     string                       `json:"created_at"`
 	Status        string                       `json:"status"`
@@ -35,8 +34,6 @@ type JobSummaryResponse struct {
 // JobFiltersResponse has everything the report screen needs to build its filter controls.
 type JobFiltersResponse struct {
 	ServiceTypes []OptionResponse   `json:"service_types"`
-	LeadSources  []OptionResponse   `json:"lead_sources"`
-	Staff        []OptionResponse   `json:"staff"`
 	Statuses     []string           `json:"statuses"`
 	SortKeys     []string           `json:"sort_keys"`
 	DefaultSort  SortResponse       `json:"default_sort"`

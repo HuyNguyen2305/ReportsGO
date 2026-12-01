@@ -14,8 +14,7 @@ type ListEstimatesParams struct {
 	From, To  string // from, to: YYYY-MM-DD
 	Lifecycle string // lifecycle: active | archived | deleted
 
-	Status          []string // status
-	SignatureStatus []string // signature_status
+	Status []string // status
 
 	Search string // q
 	Sort   string // sort
@@ -41,7 +40,6 @@ func parseEstimateParams(p ListEstimatesParams, now time.Time) (estimateRequest,
 
 	filter.Lifecycle = v.lifecycle(p.Lifecycle)
 	filter.Statuses = parseEnums(&v, "status", p.Status, model.EstimateStatuses)
-	filter.SignatureStatus = parseEnums(&v, "signature_status", p.SignatureStatus, model.SignatureStatuses)
 	filter.Search = v.search(p.Search)
 
 	key, desc := parseSort(&v, p.Sort, p.Order, model.EstimateSortKeys, model.EstimateSortDate)

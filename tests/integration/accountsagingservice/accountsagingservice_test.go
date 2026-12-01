@@ -40,7 +40,7 @@ func TestListDefaultsToTodayAndTheCurrentBalances(t *testing.T) {
 	require.Equal(t, time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC), res.AsOf)
 	require.Len(t, res.Items, 2)
 	require.Equal(t, "AAA1 ccc1", res.Items[0].CustomerName)
-	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900, AvailableCredit: 30000}, *res.Summary)
+	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900}, *res.Summary)
 	require.False(t, res.HasMore)
 	require.Empty(t, res.NextCursor)
 }

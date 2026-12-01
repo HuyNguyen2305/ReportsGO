@@ -18,26 +18,21 @@ type ServiceLookupResponse struct {
 	ServiceType OptionResponse               `json:"service_type"`
 	ScheduledAt *string                      `json:"scheduled_at"`
 	Address     ServiceLookupAddressResponse `json:"address"`
-	// InvoiceValue is the job's value; WithoutTax is the same less the job's tax.
-	InvoiceValue string           `json:"invoice_value"`
-	WithoutTax   string           `json:"without_tax"`
-	Status       string           `json:"status"`
-	AssignedTo   *StaffRef        `json:"assigned_to"`
-	Tags         []OptionResponse `json:"tags"`
+	// InvoiceValue is the job's value.
+	InvoiceValue string `json:"invoice_value"`
+	Status       string `json:"status"`
 }
 
 // ServiceLookupTabCountsResponse is the number of jobs each tab would show under the same filters.
 type ServiceLookupTabCountsResponse struct {
-	Active   int64 `json:"active"`
-	WorkPool int64 `json:"work_pool"`
-	Deleted  int64 `json:"deleted"`
+	Active  int64 `json:"active"`
+	Deleted int64 `json:"deleted"`
 }
 
 // ServiceLookupSummaryResponse totals the selected tab's filtered jobs and counts every tab.
 type ServiceLookupSummaryResponse struct {
 	Count        int64                          `json:"count"`
 	InvoiceValue string                         `json:"invoice_value"`
-	WithoutTax   string                         `json:"without_tax"`
 	Tabs         ServiceLookupTabCountsResponse `json:"tabs"`
 }
 
@@ -56,8 +51,6 @@ type ServiceLookupFiltersResponse struct {
 	Tabs         []string           `json:"tabs"`
 	Statuses     []string           `json:"statuses"`
 	ServiceTypes []OptionResponse   `json:"service_types"`
-	Staff        []OptionResponse   `json:"staff"`
-	Tags         []OptionResponse   `json:"tags"`
 	SortKeys     []string           `json:"sort_keys"`
 	DefaultSort  SortResponse       `json:"default_sort"`
 	Limits       PageLimitsResponse `json:"limits"`

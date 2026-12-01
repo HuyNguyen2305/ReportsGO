@@ -16,32 +16,17 @@ const (
 // InvoiceStatuses lists every valid InvoiceStatus.
 var InvoiceStatuses = []InvoiceStatus{InvoiceDraft, InvoiceSent, InvoicePaid, InvoiceVoid}
 
-// SignatureStatus is the signature state of an invoice or estimate.
-type SignatureStatus string
-
-// Signature statuses, matching the signature_status enum.
-const (
-	SignatureDraft    SignatureStatus = "draft"
-	SignaturePending  SignatureStatus = "pending"
-	SignatureSigned   SignatureStatus = "signed"
-	SignatureDeclined SignatureStatus = "declined"
-)
-
-// SignatureStatuses lists every valid SignatureStatus.
-var SignatureStatuses = []SignatureStatus{SignatureDraft, SignaturePending, SignatureSigned, SignatureDeclined}
-
-// Lifecycle selects the Active / Archived / Deleted tab.
+// Lifecycle selects the Active / Deleted tab.
 type Lifecycle string
 
-// Lifecycle tabs. Active excludes archived and deleted rows; Archived excludes deleted ones.
+// Lifecycle tabs. Active excludes deleted rows.
 const (
-	LifecycleActive   Lifecycle = "active"
-	LifecycleArchived Lifecycle = "archived"
-	LifecycleDeleted  Lifecycle = "deleted"
+	LifecycleActive  Lifecycle = "active"
+	LifecycleDeleted Lifecycle = "deleted"
 )
 
 // Lifecycles lists every valid Lifecycle.
-var Lifecycles = []Lifecycle{LifecycleActive, LifecycleArchived, LifecycleDeleted}
+var Lifecycles = []Lifecycle{LifecycleActive, LifecycleDeleted}
 
 // InvoiceSortKey names a column the invoice report can be sorted by. It is a closed set: the repository
 // maps each key to a fixed SQL expression, so no caller-supplied text ever reaches the SQL.
@@ -49,23 +34,20 @@ type InvoiceSortKey string
 
 // Invoice sort keys.
 const (
-	SortAccountNumber   InvoiceSortKey = "account_number"
-	SortInvoiceNumber   InvoiceSortKey = "invoice_number"
-	SortCustomer        InvoiceSortKey = "customer"
-	SortJob             InvoiceSortKey = "job"
-	SortBillingEmail    InvoiceSortKey = "billing_email"
-	SortDate            InvoiceSortKey = "date"
-	SortTotal           InvoiceSortKey = "total"
-	SortDiscount        InvoiceSortKey = "discount"
-	SortStatus          InvoiceSortKey = "status"
-	SortSignatureStatus InvoiceSortKey = "signature_status"
-	SortPaymentTerms    InvoiceSortKey = "payment_terms"
+	SortAccountNumber InvoiceSortKey = "account_number"
+	SortInvoiceNumber InvoiceSortKey = "invoice_number"
+	SortCustomer      InvoiceSortKey = "customer"
+	SortJob           InvoiceSortKey = "job"
+	SortBillingEmail  InvoiceSortKey = "billing_email"
+	SortDate          InvoiceSortKey = "date"
+	SortTotal         InvoiceSortKey = "total"
+	SortStatus        InvoiceSortKey = "status"
 )
 
 // InvoiceSortKeys lists every valid InvoiceSortKey.
 var InvoiceSortKeys = []InvoiceSortKey{
 	SortAccountNumber, SortInvoiceNumber, SortCustomer, SortJob, SortBillingEmail, SortDate,
-	SortTotal, SortDiscount, SortStatus, SortSignatureStatus, SortPaymentTerms,
+	SortTotal, SortStatus,
 }
 
 // InvoiceSort is a sort key and direction. Ties are always broken by invoice id in the same direction.
@@ -79,10 +61,7 @@ type InvoiceFilter struct {
 	DateFrom, DateTo time.Time
 	Lifecycle        Lifecycle
 	Statuses         []InvoiceStatus
-	SignatureStatus  []SignatureStatus
 	ServiceTypeIDs   []int64
-	TagIDs           []int64 // an invoice matches if it has any of these tags
-	PaymentTermIDs   []int64
 	// Search matches, case-insensitively and as a substring, the invoice number, account number,
 	// customer name and billing email. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -105,31 +84,24 @@ type InvoiceQuery struct {
 
 // InvoiceRow is one line of the invoice report.
 type InvoiceRow struct {
-	ID                      int64
-	InvoiceNumber           string
-	AccountNumber           string
-	CustomerID              int64
-	CustomerName            string
-	Job                     *string // "Service Type (address line 1)", nil when the invoice has no job
-	FrequencyLabel          string
-	BillingEmail            *string
-	Date                    time.Time
-	Total                   Money
-	Discount                Money
-	Tags                    []string
-	PaymentTermsName        *string
-	PaymentTermsDescription *string
-	Status                  InvoiceStatus
-	SignatureStatus         SignatureStatus
+	ID            int64
+	InvoiceNumber string
+	AccountNumber string
+	CustomerID    int64
+	CustomerName  string
+	Job           *string // "Service Type (address line 1)", nil when the invoice has no job
+	BillingEmail  *string
+	Date          time.Time
+	Total         Money
+	Status        InvoiceStatus
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
 }
 
 // InvoiceSummary totals the whole filtered set, not just one page.
 type InvoiceSummary struct {
-	Count    int64
-	Total    Money
-	Discount Money
+	Count int64
+	Total Money
 	// Outstanding is the unpaid balance (total minus payments) of the filtered invoices with status "sent".
 	Outstanding Money
 }
@@ -145,17 +117,4 @@ type InvoicePage struct {
 type ServiceType struct {
 	ID   int64
 	Name string
-}
-
-// InvoiceTag is a tag option for the report's Invoice Tags filter.
-type InvoiceTag struct {
-	ID   int64
-	Name string
-}
-
-// PaymentTerm is a payment terms option for the report's Payment Terms filter.
-type PaymentTerm struct {
-	ID          int64
-	Name        string
-	Description string
 }

@@ -84,12 +84,12 @@ func TestCustomerListSummaryOnFirstPageOnly(t *testing.T) {
 			Return(model.CustomerPage{Rows: customerRows(2), Summary: &model.CustomerSummary{Count: 14}}, nil).Once()
 
 		res, err := service.NewCustomerService(repo, fixedClock(october21)).List(context.Background(),
-			service.ListCustomersParams{Search: "ada", LeadSourceIDs: []string{"2"}})
+			service.ListCustomersParams{Search: "ada"})
 
 		require.NoError(t, err)
 		require.NotNil(t, res.Summary)
 		require.EqualValues(t, 14, res.Summary.Count)
-		require.Equal(t, []int64{2}, asked.Filter.LeadSourceIDs,
+		require.Equal(t, "ada", asked.Filter.Search,
 			"the repository is given the filter once, so the rows and the count cover the same set")
 	})
 
@@ -136,12 +136,9 @@ func TestCustomerListPassesTheRequestContextToTheRepository(t *testing.T) {
 
 	repo := servicemocks.NewMockCustomerRepository(t)
 	repo.EXPECT().Page(hasMarker, mock.Anything, true).Return(model.CustomerPage{}, nil).Once()
-	repo.EXPECT().LeadSources(hasMarker).Return(nil, nil).Once()
 
 	svc := service.NewCustomerService(repo, fixedClock(october21))
 	_, err := svc.List(ctx, service.ListCustomersParams{})
-	require.NoError(t, err)
-	_, err = svc.FilterOptions(ctx)
 	require.NoError(t, err)
 }
 
@@ -155,38 +152,4 @@ func TestNewCustomerServiceDefaultsTheClock(t *testing.T) {
 	require.False(t, res.From.IsZero(), "the default range comes from the real clock")
 	require.Equal(t, 1, res.From.Day())
 	require.WithinDuration(t, time.Now(), res.From, 32*24*time.Hour)
-}
-
-func TestCustomerFilterOptions(t *testing.T) {
-	t.Run("returns the lead sources in repository order", func(t *testing.T) {
-		repo := servicemocks.NewMockCustomerRepository(t)
-		repo.EXPECT().LeadSources(mock.Anything).Return([]model.LeadSource{{ID: 9, Name: "Google"}, {ID: 1, Name: "Facebook"}}, nil).Once()
-
-		opts, err := service.NewCustomerService(repo, nil).FilterOptions(context.Background())
-
-		require.NoError(t, err)
-		require.Equal(t, []model.LeadSource{{ID: 9, Name: "Google"}, {ID: 1, Name: "Facebook"}}, opts.LeadSources)
-	})
-
-	t.Run("no rows is an empty list, not nil", func(t *testing.T) {
-		repo := servicemocks.NewMockCustomerRepository(t)
-		repo.EXPECT().LeadSources(mock.Anything).Return(nil, nil).Once()
-
-		opts, err := service.NewCustomerService(repo, nil).FilterOptions(context.Background())
-
-		require.NoError(t, err)
-		require.NotNil(t, opts.LeadSources)
-		require.Empty(t, opts.LeadSources)
-	})
-
-	t.Run("a storage error is wrapped", func(t *testing.T) {
-		repo := servicemocks.NewMockCustomerRepository(t)
-		repo.EXPECT().LeadSources(mock.Anything).Return(nil, errBoom).Once()
-
-		opts, err := service.NewCustomerService(repo, nil).FilterOptions(context.Background())
-
-		require.Nil(t, opts)
-		require.ErrorIs(t, err, errBoom)
-		require.ErrorContains(t, err, "load filter options")
-	})
 }

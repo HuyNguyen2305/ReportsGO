@@ -51,22 +51,16 @@ func breakdown(t *testing.T, pool *pgxpool.Pool, ty model.SalesBreakdownType, by
 	return page.Summary.Total
 }
 
-func TestRevenueIsTheCashCollectedPlusTheCreditUsed(t *testing.T) {
+func TestRevenueIsTheCashCollected(t *testing.T) {
 	pool := testdb.SeededPool(t)
-
 	page, err := repository.NewPaymentsCollectedRepository(pool).Page(context.Background(), model.PaymentCollectedQuery{
-		Filter: model.PaymentCollectedFilter{DateFrom: jan1, DateTo: dec31, PaymentFor: model.PaymentForInvoices},
+		Filter: model.PaymentCollectedFilter{DateFrom: jan1, DateTo: dec31},
 		Sort:   model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate}, Limit: 1,
 	}, true)
 	require.NoError(t, err)
-	creditUsed := scalar(t, pool, `SELECT (COALESCE(SUM(ca.amount), 0) * 100)::bigint FROM credit_applications ca
-		WHERE ca.applied_on BETWEEN '2026-01-01' AND '2026-12-31'
-		  AND EXISTS (SELECT 1 FROM payments cp WHERE cp.credit_id = ca.credit_id AND cp.status = 'paid' AND cp.deleted_at IS NULL)`)
-	require.NotZero(t, creditUsed, "the seed uses credit")
-
-	require.Equal(t, page.Summary.Amount+model.Money(creditUsed),
+	require.Equal(t, page.Summary.Amount,
 		breakdown(t, pool, model.SalesBreakdownRevenue, model.SalesBreakdownByClient, model.SalesBreakdownCollected),
-		"Revenue = Payments Collected + credit applied")
+		"Revenue = Payments Collected")
 }
 
 func TestEveryRevenueGroupingTotalsTheSame(t *testing.T) {
@@ -74,31 +68,8 @@ func TestEveryRevenueGroupingTotalsTheSame(t *testing.T) {
 	want := breakdown(t, pool, model.SalesBreakdownRevenue, model.SalesBreakdownByClient, model.SalesBreakdownCollected)
 
 	for _, by := range model.SalesBreakdownBys {
-		// by tag too: a payment under two tags is two rows, but the summary counts it once
 		require.Equal(t, want, breakdown(t, pool, model.SalesBreakdownRevenue, by, model.SalesBreakdownCollected), "by %s", by)
 	}
-}
-
-func TestRevenueWithoutTaxMatchesTheTaxOfTheSalesTaxSummary(t *testing.T) {
-	pool := testdb.SeededPool(t)
-
-	withTax := breakdown(t, pool, model.SalesBreakdownRevenue, model.SalesBreakdownByClient, model.SalesBreakdownCollected)
-	withoutTax := breakdown(t, pool, model.SalesBreakdownRevenue, model.SalesBreakdownByClient, model.SalesBreakdownCollectedWithoutTax)
-	rows, err := repository.NewSalesTaxRepository(pool).Summary(context.Background(),
-		model.SalesTaxFilter{DateFrom: jan1, DateTo: dec31, Basis: model.SalesTaxCollected},
-		model.SalesTaxSort{Key: model.SalesTaxSortName})
-	require.NoError(t, err)
-	var tax model.Money
-	for _, r := range rows {
-		tax += r.TaxCollected
-	}
-	facts := scalar(t, pool, `SELECT ((SELECT count(*) FROM payments WHERE invoice_id IS NOT NULL AND status = 'paid' AND deleted_at IS NULL)
-		+ (SELECT count(*) FROM credit_applications))`)
-
-	require.NotZero(t, tax)
-	// Revenue takes the tax of a whole payment at once and the Sales Tax Summary tax line by tax line, so they can be a
-	// cent apart per payment or application and tax line; the seed's invoices have a few tax lines
-	require.InDelta(t, int64(withTax-withoutTax), int64(tax), float64(facts*3), "Revenue less Revenue without tax is the tax collected")
 }
 
 func TestAccountsAgingIsWhatTheUnpaidTotalSalesInvoicesStillOwe(t *testing.T) {
@@ -120,9 +91,7 @@ func TestAccountsAgingIsWhatTheUnpaidTotalSalesInvoicesStillOwe(t *testing.T) {
 	require.NotEmpty(t, ids)
 	owed := scalar(t, pool, `SELECT (SUM(i.total
 			- COALESCE((SELECT SUM(p.amount) FROM payments p
-				WHERE p.invoice_id = i.id AND p.status = 'paid' AND p.deleted_at IS NULL), 0)
-			- COALESCE((SELECT SUM(ca.amount) FROM credit_applications ca WHERE ca.invoice_id = i.id
-				AND EXISTS (SELECT 1 FROM payments cp WHERE cp.credit_id = ca.credit_id AND cp.status = 'paid' AND cp.deleted_at IS NULL)), 0)) * 100)::bigint
+				WHERE p.invoice_id = i.id AND p.status = 'paid' AND p.deleted_at IS NULL), 0)) * 100)::bigint
 		FROM billing_documents i WHERE i.id = ANY($1)`, ids)
 
 	require.NotZero(t, owed, "the seed has unpaid sales")
@@ -142,10 +111,9 @@ func TestServiceLookupAndTheForecastAgreeOnTheValueOfTheScheduledJobs(t *testing
 	lookup := repository.NewServiceLookupRepository(pool)
 
 	var jobs model.Money
-	for _, tab := range []model.ServiceLookupTab{model.ServiceLookupActive, model.ServiceLookupWorkPool} {
+	for _, tab := range []model.ServiceLookupTab{model.ServiceLookupActive} {
 		f := model.ServiceLookupFilter{
 			Tab: tab, ScheduledFrom: jan1, ScheduledBefore: day(2027, 1, 1),
-			PoolScheduledFrom: jan1, PoolScheduledBefore: day(2027, 1, 1),
 		}
 		page, err := lookup.Page(ctx, model.ServiceLookupQuery{
 			Filter: f, Sort: model.ServiceLookupSort{Key: model.ServiceLookupSortScheduledAt}, Limit: 1,
@@ -154,7 +122,7 @@ func TestServiceLookupAndTheForecastAgreeOnTheValueOfTheScheduledJobs(t *testing
 		jobs += page.Summary.InvoiceValue // a cancelled job adds nothing
 	}
 	joblessInvoices := scalar(t, pool, `SELECT (COALESCE(SUM(total), 0) * 100)::bigint FROM billing_documents
-		WHERE parent_type = 'invoice' AND job_id IS NULL AND status IN ('sent', 'paid') AND deleted_at IS NULL AND archived_at IS NULL
+		WHERE parent_type = 'invoice' AND job_id IS NULL AND status IN ('sent', 'paid') AND deleted_at IS NULL
 		  AND document_date BETWEEN '2026-01-01' AND '2026-12-31'`)
 
 	forecast := breakdown(t, pool, model.SalesBreakdownForecast, model.SalesBreakdownByClient, "")
@@ -205,41 +173,4 @@ func TestNewJobsAndServiceLookupSplitTheJobsIntoLiveAndDeleted(t *testing.T) {
 		"New Jobs counts every live job and no deleted one")
 	require.Equal(t, scalar(t, pool, `SELECT count(*) FROM jobs`), newJobs.Count+deleted.Summary.Tabs.Deleted,
 		"every job is either a new job or in the Service Lookup Deleted tab")
-}
-
-// A part payment of an invoice with several tax lines: the tax is rounded per line, so Sales Tax and Payments
-// Collected must report the same cents (here 3 lines of 0.015 share = 0.06, where one rounded total would give 0.05).
-func TestPaymentsCollectedTaxMatchesSalesTax(t *testing.T) {
-	pool := testdb.SeededPool(t)
-	ctx := context.Background()
-	for _, sql := range []string{
-		`INSERT INTO billing_documents (document_number, customer_id, document_date, total, status)
-			SELECT '99001', customer_id, '2026-12-30', 1.00, 'sent' FROM billing_documents WHERE document_number = '85031'`,
-		`INSERT INTO invoice_tax_lines (invoice_id, tax_rate_id, taxable_amount, tax_amount)
-			SELECT b.id, tr.id, 0.50, 0.05 FROM billing_documents b, tax_rates tr
-			WHERE b.document_number = '99001' AND tr.name IN ('VAT', 'VN', 'd12')`,
-		`INSERT INTO payments (customer_id, invoice_id, method_type, amount, payment_date)
-			SELECT customer_id, id, 'cash', 0.30, '2026-12-30' FROM billing_documents WHERE document_number = '99001'`,
-	} {
-		_, err := pool.Exec(ctx, sql)
-		require.NoError(t, err)
-	}
-	d := day(2026, 12, 30)
-
-	page, err := repository.NewPaymentsCollectedRepository(pool).Page(ctx, model.PaymentCollectedQuery{
-		Filter: model.PaymentCollectedFilter{DateFrom: d, DateTo: d, PaymentFor: model.PaymentForInvoices},
-		Sort:   model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate}, Limit: 1,
-	}, true)
-	require.NoError(t, err)
-	rows, err := repository.NewSalesTaxRepository(pool).Summary(ctx,
-		model.SalesTaxFilter{DateFrom: d, DateTo: d, Basis: model.SalesTaxCollected},
-		model.SalesTaxSort{Key: model.SalesTaxSortName})
-	require.NoError(t, err)
-	var tax model.Money
-	for _, r := range rows {
-		tax += r.TaxCollected
-	}
-
-	require.Equal(t, model.Money(6), tax)
-	require.Equal(t, tax, page.Summary.Amount-page.Summary.WithoutTax)
 }

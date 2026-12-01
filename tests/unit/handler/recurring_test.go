@@ -415,7 +415,6 @@ func TestRecurringRoutes(t *testing.T) {
 		{"unknown subpath", http.MethodGet, recurringPath + "/nope", http.StatusNotFound, "not_found"},
 		{"not under the reports prefix", http.MethodGet, "/recurring-invoices", http.StatusNotFound, "not_found"},
 		{"invoice routes are not served by this handler", http.MethodGet, invoicesPath, http.StatusNotFound, "not_found"},
-		{"credit routes are not served by this handler", http.MethodGet, creditsPath, http.StatusNotFound, "not_found"},
 	}
 
 	for _, tt := range tests {

@@ -135,13 +135,6 @@ func TestRecurringCursorsDoNotCrossBetweenReports(t *testing.T) {
 	recurring := service.EncodeRecurringCursor(model.RecurringSort{Key: model.RecurringSortStartedOn},
 		model.RecurringRow{ID: 3, SortValue: "2026-10-15"})
 
-	_, err := service.DecodeCreditCursor(recurring, model.CreditSort{Key: model.CreditSortDate})
-	require.Error(t, err)
-	_, err = service.DecodePaymentCursor(recurring, model.PaymentSort{Key: model.PaymentSortDate})
-	require.Error(t, err)
-
-	credit := service.EncodeCreditCursor(model.CreditSort{Key: model.CreditSortDate},
-		model.CreditRow{ID: 3, SortValue: "2026-10-15"})
-	_, err = service.DecodeRecurringCursor(credit, model.RecurringSort{Key: model.RecurringSortStartedOn})
+	_, err := service.DecodePaymentCursor(recurring, model.PaymentSort{Key: model.PaymentSortDate})
 	require.Error(t, err)
 }

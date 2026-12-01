@@ -144,28 +144,6 @@ func (r *SalesBreakdownRepository) GroupOptions(ctx context.Context) (model.Sale
 	if out.Items, err = lookup[model.ItemOption](ctx, r.conn, "items", listItemsSQL); err != nil {
 		return out, err
 	}
-	if out.Staff, err = lookup[model.StaffOption](ctx, r.conn, "staff", listStaffSQL); err != nil {
-		return out, err
-	}
-	if out.Sources, err = lookup[model.LeadSource](ctx, r.conn, "lead sources", listLeadSourcesSQL); err != nil {
-		return out, err
-	}
 
-	// Job tags and invoice tags together, as the tag grouping sees them; an invoice-only tag has a negative id.
-	rows, err := r.conn.Query(ctx, `SELECT x.id, x.name FROM `+salesBreakdownTags+` x ORDER BY lower(x.name), x.id`)
-	if err != nil {
-		return out, fmt.Errorf("list tags: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var t model.JobTag
-		if err := rows.Scan(&t.ID, &t.Name); err != nil {
-			return out, fmt.Errorf("scan tag: %w", err)
-		}
-		out.Tags = append(out.Tags, t)
-	}
-	if err := rows.Err(); err != nil {
-		return out, fmt.Errorf("read tags: %w", err)
-	}
 	return out, nil
 }

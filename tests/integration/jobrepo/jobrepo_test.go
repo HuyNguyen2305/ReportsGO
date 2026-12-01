@@ -94,8 +94,6 @@ func TestListReturnsAllReportFields(t *testing.T) {
 	require.Equal(t, "63733", r.AccountNumber)
 	require.NotZero(t, r.ServiceTypeID)
 	require.Equal(t, "Initial Service", r.ServiceType)
-	require.NotNil(t, r.SourceID)
-	require.Equal(t, "Google", *r.Source)
 	require.Equal(t, model.Money(9500), r.InvoiceValue)
 	require.Equal(t, utc(2026, 10, 22, 8, 15, 30, 123456000), r.CreatedAt, "microseconds survive, in UTC")
 	require.Equal(t, time.UTC, r.CreatedAt.Location())
@@ -103,22 +101,10 @@ func TestListReturnsAllReportFields(t *testing.T) {
 	require.Equal(t, "2026-10-22T08:15:30.123456Z", r.SortValue)
 }
 
-func TestListHandlesAJobWithoutASource(t *testing.T) {
-	e := newEnv(t)
-	f := october()
-	f.Search = "63702"
-
-	rows := e.listAll(t, f, model.JobSortCreatedAt, true)
-
-	require.Len(t, rows, 1)
-	require.Nil(t, rows[0].SourceID)
-	require.Nil(t, rows[0].Source)
-}
-
 var sortCast = map[model.JobSortKey]string{
 	model.JobSortCustomer: "text", model.JobSortAccountNumber: "text", model.JobSortServiceType: "text",
 	model.JobSortPhone: "text", model.JobSortAddress: "text",
-	model.JobSortSource: "text", model.JobSortInvoiceValue: "numeric", model.JobSortCreatedAt: "timestamptz",
+	model.JobSortInvoiceValue: "numeric", model.JobSortCreatedAt: "timestamptz",
 	model.JobSortStatus: "text",
 }
 
@@ -165,16 +151,6 @@ func TestEverySortKeyOrdersCorrectlyInBothDirections(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestJobsWithoutASourceSortFirstAscending(t *testing.T) {
-	e := newEnv(t)
-
-	rows := e.listAll(t, october(), model.JobSortSource, false)
-
-	require.Nil(t, rows[0].Source)
-	require.Equal(t, "", rows[0].SortValue)
-	require.NotNil(t, rows[len(rows)-1].Source, "the named sources come after the empty one")
 }
 
 func walk(t *testing.T, repo *repository.JobRepository, key model.JobSortKey, desc bool, limit int) []int64 {
@@ -253,14 +229,7 @@ func TestListFilters(t *testing.T) {
 	for _, ty := range serviceTypes {
 		typeID[ty.Name] = ty.ID
 	}
-	sources, err := e.repo.LeadSources(ctx)
-	require.NoError(t, err)
-	sourceID := map[string]int64{}
-	for _, so := range sources {
-		sourceID[so.Name] = so.ID
-	}
 	require.NotZero(t, typeID["Initial Service"])
-	require.NotZero(t, sourceID["Google"])
 
 	tests := []struct {
 		name      string
@@ -281,14 +250,6 @@ func TestListFilters(t *testing.T) {
 			f.ServiceTypeIDs = []int64{typeID["Full service"], typeID["Call Back Service"]}
 		}, 4, 17926},
 		{"unknown service type", func(f *model.JobFilter) { f.ServiceTypeIDs = []int64{999999} }, 0, 0},
-		{"one source", func(f *model.JobFilter) { f.LeadSourceIDs = []int64{sourceID["Google"]} }, 2, 9500},
-		{"two sources", func(f *model.JobFilter) {
-			f.LeadSourceIDs = []int64{sourceID["Facebook"], sourceID["Referral"]}
-		}, 3, 9063},
-		{"status and source", func(f *model.JobFilter) {
-			f.Statuses = []model.JobStatus{model.JobCancelled}
-			f.LeadSourceIDs = []int64{sourceID["Google"]}
-		}, 1, 9500},
 		{"the day boundary: the first and last instant of 10-10", func(f *model.JobFilter) {
 			f.CreatedFrom, f.CreatedBefore = utc(2026, 10, 10, 0, 0, 0, 0), utc(2026, 10, 11, 0, 0, 0, 0)
 		}, 3, 15463},
@@ -376,15 +337,6 @@ func TestLookups(t *testing.T) {
 		require.NotZero(t, ty.ID)
 		require.NotEmpty(t, ty.Name)
 	}
-
-	sources, err := e.repo.LeadSources(ctx)
-	require.NoError(t, err)
-	names := make([]string, len(sources))
-	for i, s := range sources {
-		require.NotZero(t, s.ID)
-		names[i] = s.Name
-	}
-	require.Equal(t, []string{"Facebook", "Google", "Referral"}, names, "ordered by name")
 }
 
 func TestRepositoryRejectsInvalidQueries(t *testing.T) {
@@ -507,8 +459,6 @@ func TestCancelledContextIsReturnedAsAnError(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	_, err = e.repo.ServiceTypes(ctx)
 	require.ErrorIs(t, err, context.Canceled)
-	_, err = e.repo.LeadSources(ctx)
-	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestDeletedJobsAreNeitherListedNorCountedNorTotalled(t *testing.T) {
@@ -551,77 +501,6 @@ func TestACancelledJobThatIsNotDeletedIsCountedAndTotalled(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, model.JobSummary{Count: 1, Total: 9500}, s)
-}
-
-func TestAssignedToFilterMatchesTheAssignedStaff(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-
-	staff, err := e.repo.Staff(ctx)
-	require.NoError(t, err)
-	require.Len(t, staff, 2)
-	staffID := map[string]int64{}
-	for _, s := range staff {
-		staffID[s.Name] = s.ID
-	}
-
-	// independent counts and totals of the live October jobs assigned to any of ids
-	want := func(ids []int64) model.JobSummary {
-		var s model.JobSummary
-		require.NoError(t, e.pool.QueryRow(ctx, `
-			SELECT count(*), COALESCE(SUM(invoice_value * 100), 0)::bigint FROM jobs
-			WHERE deleted_at IS NULL AND assigned_to = ANY($1)
-			  AND created_at >= '2026-10-01 00:00:00+00' AND created_at < '2026-11-01 00:00:00+00'`, ids).Scan(&s.Count, &s.Total))
-		return s
-	}
-
-	tho, thon := staffID["Thọ Nguyễn Quang"], staffID["thon nguyen"]
-	tests := []struct {
-		name string
-		ids  []int64
-	}{
-		{"one staff member", []int64{tho}},
-		{"the other staff member", []int64{thon}},
-		{"both staff members", []int64{tho, thon}},
-		{"an unknown staff member", []int64{999999}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := october()
-			f.AssignedToIDs = tt.ids
-
-			rows := e.listAll(t, f, model.JobSortCreatedAt, true)
-			s, err := pageSummary(ctx, e.repo, f)
-
-			require.NoError(t, err)
-			require.Equal(t, want(tt.ids), s)
-			require.Len(t, rows, int(s.Count))
-		})
-	}
-
-	t.Run("unassigned jobs only match without the filter", func(t *testing.T) {
-		f := october()
-		f.AssignedToIDs = []int64{tho, thon}
-		assigned, err := pageSummary(ctx, e.repo, f)
-		require.NoError(t, err)
-
-		require.Positive(t, assigned.Count)
-		require.Less(t, assigned.Count, int64(octoberJobs), "the seed has unassigned October jobs")
-	})
-}
-
-func TestStaffListsEveryUser(t *testing.T) {
-	e := newEnv(t)
-
-	staff, err := e.repo.Staff(context.Background())
-
-	require.NoError(t, err)
-	names := make([]string, len(staff))
-	for i, s := range staff {
-		require.Positive(t, s.ID)
-		names[i] = s.Name
-	}
-	require.ElementsMatch(t, []string{"thon nguyen", "Thọ Nguyễn Quang"}, names, "the order follows the database collation")
 }
 
 func TestRowsCarryTheJobsAddressAndTheCustomersFirstPhone(t *testing.T) {

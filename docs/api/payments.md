@@ -4,7 +4,7 @@ Read-only. Both endpoints are `GET` and live under `/api/v1/reports`. Every resp
 JSON and carries `Cache-Control: no-store` and an `X-Request-ID` header. Dates are `YYYY-MM-DD`; money is a
 decimal string with two places (`"148.56"`), never a JSON number.
 
-It works like the [Invoices](invoices.md), [Estimates](estimates.md) and [Documents](documents.md) reports; only
+It works like the [Invoices](invoices.md), and [Estimates](estimates.md) reports; only
 the columns, the statuses, the tabs and the filters differ.
 
 | Endpoint | Purpose |
@@ -17,12 +17,12 @@ the columns, the statuses, the tabs and the filters differ.
 ### Query parameters
 
 Anything not listed here is rejected (see [Strictness](#strictness)). That includes the parameters of the other
-reports: `signature_status`, `service_id`, `tag_id`, `payment_term_id` and `document_type_id`.
+reports: `service_id`.
 
 | Parameter | Type | Meaning | Default |
 |---|---|---|---|
 | `from`, `to` | `YYYY-MM-DD` | Inclusive range on the **payment date**. If **both** are missing the range is the current calendar month (in the server's `APP_TIMEZONE`, UTC by default). If only one is sent, the other end is open. `to` must not be before `from`. | current month |
-| `lifecycle` | `active` \| `deleted` | The Active / Deleted tab. Payments cannot be archived, so there is no `archived` tab. | `active` |
+| `lifecycle` | `active` \| `deleted` | The Active / Deleted tab. | `active` |
 | `status` | multi | `paid`, `pending`, `failed`, `refunded` | all |
 | `method` | multi | `cash`, `check`, `card`, `other` | all |
 | `q` | text | Case-insensitive substring search over the invoice number, the account number and the customer name. `%`, `_` and `\` are matched literally. At most 100 characters. | none |
@@ -35,10 +35,7 @@ reports: `signature_status`, `service_id`, `tag_id`, `payment_term_id` and `docu
 `?status=failed&status=refunded`, `?status=failed,refunded`, `?status=failed,refunded&status=failed`. Values are
 trimmed and case-insensitive; blanks and duplicates are ignored.
 
-`payment_for` sorts by the invoice number; a payment made for a **credit** has no invoice number and sorts as the
-word `credit`, so in ascending order the invoice payments come first and the credits last. An invoice whose number
-is literally `credit` (any case) shares that sort key, so its payment sorts among the credits; it is still reported
-as an invoice payment. Every sort is stable: ties are broken by payment id in the same direction.
+`payment_for` sorts by the invoice number. Every sort is stable: ties are broken by payment id in the same direction.
 
 Number columns are identifiers, not quantities: `payment_for` sorts as text on the invoice number, character by character, not numerically, so `100` comes before `9`.
 
@@ -47,16 +44,6 @@ Number columns are identifiers, not quantities: `payment_for` sorts as text on t
 ```json
 {
   "data": [
-    {
-      "id": 11,
-      "customer": { "id": 6, "name": "AAA1 ccc1" },
-      "account_number": "63706",
-      "payment_for": { "type": "credit", "invoice_id": null, "label": "Credit" },
-      "method": { "type": "card", "card_brand": "Credit", "card_last4": "3222" },
-      "amount": "200.00",
-      "payment_date": "2026-10-15",
-      "status": "paid"
-    },
     {
       "id": 2,
       "customer": { "id": 1, "name": "#F Last Name" },
@@ -69,15 +56,14 @@ Number columns are identifiers, not quantities: `payment_for` sorts as text on t
     }
   ],
   "page": { "limit": 2, "has_more": true, "next_cursor": "eyJrIjoiYW1vdW50IiwiZCI6dHJ1ZSwidiI6IjE1Mi4yNiIsImlkIjoyfQ" },
-  "summary": { "count": 15, "total": "1158.56" },
+  "summary": { "count": 15, "total": "858.56" },
   "range": { "from": "2026-10-01", "to": "2026-10-31" }
 }
 ```
 
 (from `?limit=2&sort=amount&order=desc`)
 
-- `payment_for.type` is `invoice` or `credit`. For an invoice, `label` is the invoice number and `invoice_id` its
-  id. For a credit, `label` is `"Credit"` and `invoice_id` is `null`.
+- `payment_for.type` is `invoice`; `label` is the invoice number and `invoice_id` its id.
 - `method.type` is `cash`, `check`, `card` or `other`. `card_brand` and `card_last4` are `null` unless the
   payment was made by card (and can be `null` for a card payment whose details are unknown).
 - `summary` counts and totals the **whole filtered set**, not just this page, and is only present on the

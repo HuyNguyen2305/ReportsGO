@@ -8,16 +8,8 @@ type PaymentCollectedResponse struct {
 	Customer     CustomerRef           `json:"customer"`
 	Method       PaymentMethodResponse `json:"method"`
 	ServiceState *string               `json:"service_state"`
-	Staff        *StaffRef             `json:"staff"`
 	Date         string                `json:"date"`
 	Amount       string                `json:"amount"`
-	WithoutTax   string                `json:"without_tax"`
-}
-
-// StaffRef identifies the staff member who took a payment.
-type StaffRef struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
 }
 
 // PaymentCollectedListResponse is one page of the Payments Collected report.
@@ -32,16 +24,13 @@ type PaymentCollectedListResponse struct {
 
 // PaymentCollectedSummaryResponse totals the filtered payments.
 type PaymentCollectedSummaryResponse struct {
-	Count      int64  `json:"count"`
-	Amount     string `json:"amount"`
-	WithoutTax string `json:"without_tax"`
+	Count  int64  `json:"count"`
+	Amount string `json:"amount"`
 }
 
 // PaymentCollectedFiltersResponse has everything the report screen needs to build its filter controls.
 type PaymentCollectedFiltersResponse struct {
-	PaymentFor  []string           `json:"payment_for"`
 	Methods     []string           `json:"methods"`
-	Staff       []OptionResponse   `json:"staff"`
 	SortKeys    []string           `json:"sort_keys"`
 	DefaultSort SortResponse       `json:"default_sort"`
 	Limits      PageLimitsResponse `json:"limits"`

@@ -73,14 +73,11 @@ func TestEstimatesCannotCarryInvoiceOnlyData(t *testing.T) {
 	s := seed(t, pool)
 	ctx := context.Background()
 
-	var jobID, termsID int64
+	var jobID int64
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM jobs LIMIT 1`).Scan(&jobID))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM payment_terms LIMIT 1`).Scan(&termsID))
 
 	tests := []struct{ name, column, value string }{
 		{"job", "job_id", fmt.Sprint(jobID)},
-		{"payment terms", "payment_terms_id", fmt.Sprint(termsID)},
-		{"discount", "discount", "5"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,7 +88,7 @@ func TestEstimatesCannotCarryInvoiceOnlyData(t *testing.T) {
 	}
 }
 
-func TestOnlyInvoicesCanBePaidScheduledOrTagged(t *testing.T) {
+func TestOnlyInvoicesCanBePaidOrScheduled(t *testing.T) {
 	pool := testdb.MigratedPool(t)
 	s := seed(t, pool)
 	ctx := context.Background()
@@ -105,11 +102,7 @@ func TestOnlyInvoicesCanBePaidScheduledOrTagged(t *testing.T) {
 		_, err := pool.Exec(ctx, `UPDATE recurring_invoices SET next_invoice_id = $1`, s.estimateID)
 		requireViolation(t, err, "23503", "recurring_invoices_next_invoice_id_fkey")
 	})
-	t.Run("tag", func(t *testing.T) {
-		_, err := pool.Exec(ctx, `INSERT INTO invoice_tag_links (invoice_id, tag_id) SELECT $1, id FROM invoice_tags LIMIT 1`, s.estimateID)
-		requireViolation(t, err, "23503", "invoice_tag_links_invoice_id_fkey")
-	})
-	t.Run("an invoice still works for all three and tag links cascade on delete", func(t *testing.T) {
+	t.Run("an invoice still works for both", func(t *testing.T) {
 		_, err := pool.Exec(ctx, `INSERT INTO payments (customer_id, invoice_id, method_type, amount, payment_date)
 			VALUES ($1, $2, 'cash', 10, '2026-10-16')`, s.customerID, s.invoiceID)
 		require.NoError(t, err)
@@ -117,9 +110,6 @@ func TestOnlyInvoicesCanBePaidScheduledOrTagged(t *testing.T) {
 		_, err = pool.Exec(ctx, `DELETE FROM payments; UPDATE recurring_invoices SET next_invoice_id = NULL;
 			DELETE FROM billing_documents WHERE id = `+fmt.Sprint(s.invoiceID))
 		require.NoError(t, err)
-		var links int
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM invoice_tag_links`).Scan(&links))
-		require.Zero(t, links)
 	})
 }
 

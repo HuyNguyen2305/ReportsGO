@@ -153,20 +153,17 @@ func TestCustomerFields(t *testing.T) {
 	require.Equal(t, "ada@example.com", *c.Email)
 	require.NotNil(t, c.Phone)
 	require.Equal(t, "555-0101", *c.Phone, "the first of two phones")
-	require.NotNil(t, c.Source)
-	require.Equal(t, "Google", c.Source.Name)
-	require.NotZero(t, c.Source.ID)
 	require.Equal(t, "2026-10-22T08:15:30.123456Z", c.CreatedAt)
 }
 
-func TestMissingEmailPhoneAndSourceAreJSONNull(t *testing.T) {
+func TestMissingEmailAndPhoneAreJSONNull(t *testing.T) {
 	srv := newServer(t)
 
 	var list map[string]any
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"?q=63701").body, &list))
 	c := list["data"].([]any)[0].(map[string]any)
 
-	for _, field := range []string{"email", "phone", "source"} {
+	for _, field := range []string{"email", "phone"} {
 		require.Contains(t, c, field)
 		require.Nil(t, c[field], field)
 	}
@@ -212,55 +209,17 @@ func TestPagingOverHTTPFollowsNextCursorForEverySortAndOrder(t *testing.T) {
 	}
 }
 
-func TestMultiValueParametersAreEquivalentInEveryForm(t *testing.T) {
-	srv := newServer(t)
-
-	var f dto.CustomerFiltersResponse
-	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &f))
-	ids := map[string]int64{}
-	for _, s := range f.LeadSources {
-		ids[s.Name] = s.ID
-	}
-	fb, g := ids["Facebook"], ids["Google"]
-
-	forms := []string{
-		fmt.Sprintf("?lead_source_id=%d,%d&sort=created_at", fb, g),
-		fmt.Sprintf("?lead_source_id=%d&lead_source_id=%d&sort=created_at", fb, g),
-		fmt.Sprintf("?lead_source_id=%d&lead_source_id=%d&sort=created_at", g, fb),
-		fmt.Sprintf("?lead_source_id=%%20%d%%20,%%20%d%%20&sort=created_at", fb, g),
-	}
-
-	var reference []int64
-	for i, form := range forms {
-		page := get(t, srv, listPath+form).list(t)
-		require.Len(t, page.Data, 4, form)
-		require.EqualValues(t, 4, page.Summary.Count, form)
-		if i == 0 {
-			reference = idsOf(page)
-			continue
-		}
-		require.Equal(t, reference, idsOf(page), form)
-	}
-}
-
 func TestFilters(t *testing.T) {
 	srv := newServer(t)
 
 	var f dto.CustomerFiltersResponse
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &f))
-	sourceID := map[string]string{}
-	for _, s := range f.LeadSources {
-		sourceID[s.Name] = fmt.Sprint(s.ID)
-	}
 
 	tests := []struct {
 		name      string
 		query     string
 		wantCount int
 	}{
-		{"one source", "?lead_source_id=" + sourceID["Facebook"], 3},
-		{"google in october", "?lead_source_id=" + sourceID["Google"], 1},
-		{"two sources, comma separated", "?lead_source_id=" + sourceID["Referral"] + "," + sourceID["Google"], 2},
 		{"one day", "?from=2026-10-22&to=2026-10-22", 1},
 		{"the first and last instant of a day", "?from=2026-10-10&to=2026-10-10", 2},
 		{"september", "?from=2026-09-01&to=2026-09-30", 4},
@@ -320,8 +279,6 @@ func TestErrorContract(t *testing.T) {
 		{"unknown sort", "?sort=bogus", 422, "invalid_input", []string{"sort"}},
 		{"another report's sort", "?sort=invoice_value", 422, "invalid_input", []string{"sort"}},
 		{"unknown order", "?order=sideways", 422, "invalid_input", []string{"order"}},
-		{"lead source id not a number", "?lead_source_id=abc", 422, "invalid_input", []string{"lead_source_id"}},
-		{"lead source id zero", "?lead_source_id=0", 422, "invalid_input", []string{"lead_source_id"}},
 		{"NUL in search", "?q=a%00b", 422, "invalid_input", []string{"q"}},
 		{"invalid UTF-8 in search", "?q=%FF%FE", 422, "invalid_input", []string{"q"}},
 		{"search too long", "?q=" + strings.Repeat("a", 101), 422, "invalid_input", []string{"q"}},
@@ -331,7 +288,7 @@ func TestErrorContract(t *testing.T) {
 		{"customers have no tabs", "?lifecycle=active", 422, "invalid_input", []string{"lifecycle"}},
 		{"job parameter service_type_id", "?service_type_id=1", 422, "invalid_input", []string{"service_type_id"}},
 		{"duplicated parameter", "?limit=1&limit=2", 422, "invalid_input", []string{"limit"}},
-		{"several field problems are reported together", "?limit=0&sort=bogus&lead_source_id=x", 422, "invalid_input", []string{"limit", "sort", "lead_source_id"}},
+		{"several field problems are reported together", "?limit=0&sort=bogus", 422, "invalid_input", []string{"limit", "sort"}},
 		// Unsupported parameters are rejected before any value is validated, so they are reported alone.
 		{"an unsupported parameter is reported first", "?limit=0&sort=bogus&nope=1", 422, "invalid_input", []string{"nope"}},
 		{"bad percent-encoding", "?q=%zz", 400, "invalid_request", nil},
@@ -403,10 +360,8 @@ func TestJSONContract(t *testing.T) {
 	customer := list["data"].([]any)[0].(map[string]any)
 	require.Equal(t, []string{
 		"account_number", "address", "completed_jobs", "created_at", "customer", "email", "first_job", "id", "phone",
-		"source", "top_note",
 	}, keysOf(customer))
 	require.Equal(t, []string{"id", "name"}, keysOf(customer["customer"].(map[string]any)))
-	require.Equal(t, []string{"id", "name"}, keysOf(customer["source"].(map[string]any)))
 
 	// ids and counts are numbers, timestamps are strings.
 	require.IsType(t, "", customer["created_at"])
@@ -415,7 +370,7 @@ func TestJSONContract(t *testing.T) {
 
 	var filters map[string]any
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &filters))
-	require.Equal(t, []string{"default_sort", "lead_sources", "limits", "sort_keys"}, keysOf(filters))
+	require.Equal(t, []string{"default_sort", "limits", "sort_keys"}, keysOf(filters))
 
 	var errBody map[string]any
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"?limit=0").body, &errBody))
@@ -442,21 +397,13 @@ func TestFiltersEndpointMatchesWhatTheListAccepts(t *testing.T) {
 	require.Equal(t, "no-store", resp.header.Get("Cache-Control"))
 	require.NoError(t, json.Unmarshal(resp.body, &f))
 
-	require.Len(t, f.LeadSources, 3)
-	for _, o := range f.LeadSources {
-		require.NotZero(t, o.ID)
-		require.NotEmpty(t, o.Name)
-	}
-	require.Equal(t, []string{"customer", "account_number", "email", "phone", "address", "source", "created_at"}, f.SortKeys)
+	require.Equal(t, []string{"customer", "account_number", "email", "phone", "address", "created_at"}, f.SortKeys)
 	require.Equal(t, dto.SortResponse{Key: "created_at", Order: "desc"}, f.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: 50, Max: 200}, f.Limits)
 
 	// Everything the endpoint advertises is accepted by the list endpoint.
 	for _, key := range f.SortKeys {
 		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?sort="+key).status, key)
-	}
-	for _, o := range f.LeadSources {
-		require.Equal(t, http.StatusOK, get(t, srv, fmt.Sprintf("%s?lead_source_id=%d", listPath, o.ID)).status)
 	}
 }
 

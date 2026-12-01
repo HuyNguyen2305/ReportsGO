@@ -70,7 +70,7 @@ func (h *InvoiceHandler) Filters(c *gin.Context) {
 // Query parameters accepted by the list endpoint.
 var (
 	singleValueParams = []string{"from", "to", "lifecycle", "q", "sort", "order", "limit", "cursor"}
-	multiValueParams  = []string{"status", "signature_status", "service_id", "tag_id", "payment_term_id"}
+	multiValueParams  = []string{"status", "service_id"}
 )
 
 // parseInvoiceQuery turns the raw query string into service params. See parseStrictQuery for what is rejected.
@@ -81,18 +81,15 @@ func parseInvoiceQuery(rawQuery string) (service.ListInvoicesParams, error) {
 	}
 
 	return service.ListInvoicesParams{
-		From:            values.Get("from"),
-		To:              values.Get("to"),
-		Lifecycle:       values.Get("lifecycle"),
-		Search:          values.Get("q"),
-		Sort:            values.Get("sort"),
-		Order:           values.Get("order"),
-		Limit:           values.Get("limit"),
-		Cursor:          values.Get("cursor"),
-		Status:          flatten(values["status"]),
-		SignatureStatus: flatten(values["signature_status"]),
-		ServiceIDs:      flatten(values["service_id"]),
-		TagIDs:          flatten(values["tag_id"]),
-		PaymentTermIDs:  flatten(values["payment_term_id"]),
+		From:       values.Get("from"),
+		To:         values.Get("to"),
+		Lifecycle:  values.Get("lifecycle"),
+		Search:     values.Get("q"),
+		Sort:       values.Get("sort"),
+		Order:      values.Get("order"),
+		Limit:      values.Get("limit"),
+		Cursor:     values.Get("cursor"),
+		Status:     flatten(values["status"]),
+		ServiceIDs: flatten(values["service_id"]),
 	}, nil
 }

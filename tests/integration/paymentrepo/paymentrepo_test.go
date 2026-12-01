@@ -60,9 +60,9 @@ func ids(rows []model.PaymentRow) []int64 {
 	return out
 }
 
-// the 15 active October payments in the seed: 12 original (all paid) plus a pending, a failed and a refunded
+// the 13 active October payments in the seed: 12 original (all paid) plus a pending, a failed and a refunded
 // one. A payment dated 09-30 and a deleted one are outside this set.
-const octoberActive = 15
+const octoberActive = 13
 
 func TestListDefaultReturnsActiveOctoberPayments(t *testing.T) {
 	e := newEnv(t)
@@ -100,30 +100,6 @@ func TestListReturnsAllReportFieldsForAnInvoicePayment(t *testing.T) {
 	require.Equal(t, "2026-10-15", r.Date.Format("2006-01-02"))
 	require.Equal(t, model.PaymentFailed, r.Status)
 	require.Equal(t, "2026-10-15", r.SortValue)
-}
-
-func TestCreditPaymentsHaveNoInvoice(t *testing.T) {
-	e := newEnv(t)
-
-	var credits []model.PaymentRow
-	for _, r := range e.listAll(t, october(), model.PaymentSortAmount, false) {
-		if r.InvoiceID == nil {
-			credits = append(credits, r)
-		}
-	}
-
-	require.Len(t, credits, 2)
-	for _, r := range credits {
-		require.Nil(t, r.InvoiceNumber, "a credit has no invoice number")
-	}
-	require.Equal(t, model.Money(10000), credits[0].Amount)
-	require.Equal(t, model.MethodCheck, credits[0].Method)
-	require.Nil(t, credits[0].CardBrand)
-	require.Nil(t, credits[0].CardLast4)
-	require.Equal(t, model.Money(20000), credits[1].Amount)
-	require.Equal(t, model.MethodCard, credits[1].Method)
-	require.Equal(t, "Credit", *credits[1].CardBrand)
-	require.Equal(t, "3222", *credits[1].CardLast4)
 }
 
 var sortCast = map[model.PaymentSortKey]string{
@@ -179,64 +155,6 @@ func TestEverySortKeyOrdersCorrectlyInBothDirections(t *testing.T) {
 	}
 }
 
-func TestCreditsSortAsTheWordCredit(t *testing.T) {
-	e := newEnv(t)
-
-	asc := e.listAll(t, october(), model.PaymentSortPaymentFor, false)
-
-	// Invoice numbers are digits and "credit" is a word, so in ascending order every invoice payment comes
-	// first and the two credits close the list.
-	require.Nil(t, asc[len(asc)-1].InvoiceID)
-	require.Nil(t, asc[len(asc)-2].InvoiceID)
-	for _, r := range asc[:len(asc)-2] {
-		require.NotNil(t, r.InvoiceID)
-	}
-	require.Equal(t, "credit", asc[len(asc)-1].SortValue)
-}
-
-// An invoice numbered "credit" (any case) has the same sort key as the credit payments. The sort has to stay
-// stable: those rows are ordered by payment id, in the same direction as the sort, and the row itself is still
-// reported as an invoice payment.
-func TestAnInvoiceNumberedCreditSortsAmongTheCredits(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	_, err := e.pool.Exec(ctx, `INSERT INTO billing_documents (parent_type, document_number, customer_id, document_date, total)
-		SELECT 'invoice', 'Credit', id, '2026-10-20', 10 FROM customers WHERE account_number = '63733'`)
-	require.NoError(t, err)
-	_, err = e.pool.Exec(ctx, `INSERT INTO payments (customer_id, invoice_id, method_type, amount, payment_date)
-		SELECT customer_id, id, 'cash', 10, '2026-10-20' FROM billing_documents
-		WHERE parent_type = 'invoice' AND document_number = 'Credit'`)
-	require.NoError(t, err)
-
-	for _, desc := range []bool{false, true} {
-		rows := e.listAll(t, october(), model.PaymentSortPaymentFor, desc)
-
-		var tied []model.PaymentRow
-		for _, r := range rows {
-			if r.SortValue == "credit" {
-				tied = append(tied, r)
-			}
-		}
-		require.Len(t, tied, 3, "the two credits and the invoice numbered Credit share the sort key (desc=%v)", desc)
-		for i := 1; i < len(tied); i++ {
-			if desc {
-				require.Greater(t, tied[i-1].ID, tied[i].ID, "ties are broken by id, descending")
-			} else {
-				require.Less(t, tied[i-1].ID, tied[i].ID, "ties are broken by id, ascending")
-			}
-		}
-
-		var invoiceRows int
-		for _, r := range tied {
-			if r.InvoiceID != nil {
-				invoiceRows++
-				require.Equal(t, "Credit", *r.InvoiceNumber, "it is still an invoice payment, with its own number")
-			}
-		}
-		require.Equal(t, 1, invoiceRows)
-	}
-}
-
 func walk(t *testing.T, repo *repository.PaymentRepository, key model.PaymentSortKey, desc bool, limit int) []int64 {
 	t.Helper()
 	var got []int64
@@ -288,8 +206,8 @@ func TestListFilters(t *testing.T) {
 		mutate func(*model.PaymentFilter)
 		count  int
 	}{
-		{"all", func(f *model.PaymentFilter) {}, 15},
-		{"paid", func(f *model.PaymentFilter) { f.Statuses = []model.PaymentStatus{model.PaymentPaid} }, 12},
+		{"all", func(f *model.PaymentFilter) {}, 13},
+		{"paid", func(f *model.PaymentFilter) { f.Statuses = []model.PaymentStatus{model.PaymentPaid} }, 10},
 		{"pending", func(f *model.PaymentFilter) { f.Statuses = []model.PaymentStatus{model.PaymentPending} }, 1},
 		{"failed", func(f *model.PaymentFilter) { f.Statuses = []model.PaymentStatus{model.PaymentFailed} }, 1},
 		{"refunded", func(f *model.PaymentFilter) { f.Statuses = []model.PaymentStatus{model.PaymentRefunded} }, 1},
@@ -297,12 +215,12 @@ func TestListFilters(t *testing.T) {
 			f.Statuses = []model.PaymentStatus{model.PaymentPending, model.PaymentFailed}
 		}, 2},
 		{"cash", func(f *model.PaymentFilter) { f.Methods = []model.PaymentMethod{model.MethodCash} }, 1},
-		{"check", func(f *model.PaymentFilter) { f.Methods = []model.PaymentMethod{model.MethodCheck} }, 6},
-		{"card", func(f *model.PaymentFilter) { f.Methods = []model.PaymentMethod{model.MethodCard} }, 7},
+		{"check", func(f *model.PaymentFilter) { f.Methods = []model.PaymentMethod{model.MethodCheck} }, 5},
+		{"card", func(f *model.PaymentFilter) { f.Methods = []model.PaymentMethod{model.MethodCard} }, 6},
 		{"other", func(f *model.PaymentFilter) { f.Methods = []model.PaymentMethod{model.MethodOther} }, 1},
 		{"card or other", func(f *model.PaymentFilter) {
 			f.Methods = []model.PaymentMethod{model.MethodCard, model.MethodOther}
-		}, 8},
+		}, 7},
 		{"card and failed", func(f *model.PaymentFilter) {
 			f.Methods = []model.PaymentMethod{model.MethodCard}
 			f.Statuses = []model.PaymentStatus{model.PaymentFailed}
@@ -312,7 +230,7 @@ func TestListFilters(t *testing.T) {
 			f.Statuses = []model.PaymentStatus{model.PaymentFailed}
 		}, 0},
 		{"deleted tab", func(f *model.PaymentFilter) { f.Lifecycle = model.LifecycleDeleted }, 1},
-		{"one day", func(f *model.PaymentFilter) { f.DateFrom, f.DateTo = day(2026, 10, 15), day(2026, 10, 15) }, 8},
+		{"one day", func(f *model.PaymentFilter) { f.DateFrom, f.DateTo = day(2026, 10, 15), day(2026, 10, 15) }, 6},
 		{"last day is included", func(f *model.PaymentFilter) { f.DateFrom, f.DateTo = day(2026, 10, 21), day(2026, 10, 21) }, 1},
 		{"september", func(f *model.PaymentFilter) { f.DateFrom, f.DateTo = day(2026, 9, 1), day(2026, 9, 30) }, 1},
 		{"open start", func(f *model.PaymentFilter) { f.DateFrom, f.DateTo = time.Time{}, day(2026, 10, 10) }, 3},
@@ -357,20 +275,13 @@ func TestSearchMatchesAccountNumberAndCustomerName(t *testing.T) {
 	var account, name string
 	require.NoError(t, e.pool.QueryRow(context.Background(), `
 		SELECT c.account_number, c.display_name FROM payments p JOIN customers c ON c.id = p.customer_id
-		WHERE p.credit_id IS NOT NULL ORDER BY p.id LIMIT 1`).Scan(&account, &name))
+		WHERE p.invoice_id IS NOT NULL ORDER BY p.id LIMIT 1`).Scan(&account, &name))
 
 	for _, term := range []string{account, name, name[:3]} {
 		f := october()
 		f.Search = term
 		rows := e.listAll(t, f, model.PaymentSortDate, true)
 		require.NotEmpty(t, rows, term)
-		var credits int
-		for _, r := range rows {
-			if r.InvoiceID == nil {
-				credits++
-			}
-		}
-		require.Positive(t, credits, "a credit is found through its customer: %q", term)
 	}
 }
 
@@ -379,7 +290,7 @@ func TestSummaryTotalMatchesAnIndependentQuery(t *testing.T) {
 	var count, total int64
 	require.NoError(t, e.pool.QueryRow(context.Background(), `
 		SELECT count(*), (sum(amount) * 100)::bigint FROM payments
-		WHERE deleted_at IS NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&count, &total))
+		WHERE deleted_at IS NULL AND invoice_id IS NOT NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&count, &total))
 
 	s, err := pageSummary(context.Background(), e.repo, october())
 
@@ -408,7 +319,7 @@ func TestRepositoryRejectsInvalidQueries(t *testing.T) {
 	require.ErrorIs(t, err, repository.ErrInvalidQuery)
 	_, err = pageRows(ctx, e.repo, query(october(), model.PaymentSortDate, false, 0))
 	require.ErrorIs(t, err, repository.ErrInvalidQuery)
-	_, err = pageSummary(ctx, e.repo, model.PaymentFilter{Lifecycle: model.LifecycleArchived})
+	_, err = pageSummary(ctx, e.repo, model.PaymentFilter{Lifecycle: model.Lifecycle("archived")})
 	require.ErrorIs(t, err, repository.ErrInvalidQuery)
 }
 

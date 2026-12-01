@@ -15,7 +15,7 @@ func noActiveJobsQuery(grain model.NoActiveJobsGrain, f model.NoActiveJobsFilter
 }
 
 func TestBuildNoActiveJobsListQueryCustomersGrain(t *testing.T) {
-	f := model.NoActiveJobsFilter{Statuses: []model.CustomerStatus{model.CustomerStatusLead, model.CustomerStatusInactive}, Search: "saka"}
+	f := model.NoActiveJobsFilter{Search: "saka"}
 
 	stmt, err := repository.BuildNoActiveJobsListQuery(noActiveJobsQuery(model.NoActiveJobsCustomers, f, model.NoActiveJobsSortCustomer, false))
 	require.NoError(t, err)
@@ -24,10 +24,9 @@ func TestBuildNoActiveJobsListQueryCustomersGrain(t *testing.T) {
 	require.NotContains(t, stmt.SQL, "service_locations", "the customers report has no location")
 	require.Contains(t, stmt.SQL, "NOT EXISTS (SELECT 1 FROM jobs a WHERE a.customer_id = c.id AND a.status <> 'cancelled' AND a.deleted_at IS NULL)")
 	require.Contains(t, stmt.SQL, "WHERE j.customer_id = c.id AND j.deleted_at IS NULL AND j.scheduled_at IS NOT NULL\n    ORDER BY j.scheduled_at DESC, j.id DESC LIMIT 1")
-	require.Contains(t, stmt.SQL, "c.status::text = ANY($1::text[])")
-	require.Contains(t, stmt.SQL, "(c.display_name ILIKE $2 ESCAPE '\\' OR c.account_number ILIKE $2 ESCAPE '\\' OR ph.number ILIKE $2 ESCAPE '\\')")
-	require.True(t, strings.HasSuffix(stmt.SQL, "ORDER BY left(lower(c.display_name), 200) ASC, c.id ASC\nLIMIT $3"), stmt.SQL)
-	require.Equal(t, []any{[]string{"lead", "inactive"}, "%saka%", 51}, stmt.Args)
+	require.Contains(t, stmt.SQL, "(c.display_name ILIKE $1 ESCAPE '\\' OR c.account_number ILIKE $1 ESCAPE '\\' OR ph.number ILIKE $1 ESCAPE '\\')")
+	require.True(t, strings.HasSuffix(stmt.SQL, "ORDER BY left(lower(c.display_name), 200) ASC, c.id ASC\nLIMIT $2"), stmt.SQL)
+	require.Equal(t, []any{"%saka%", 51}, stmt.Args)
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
@@ -67,7 +66,6 @@ func TestBuildNoActiveJobsListQueryKeyset(t *testing.T) {
 
 func TestBuildNoActiveJobsListQueryEverySortKeyAndDirectionPerGrain(t *testing.T) {
 	wantExpr := map[model.NoActiveJobsSortKey]string{
-		model.NoActiveJobsSortStatus:          "left(c.status::text, 200)",
 		model.NoActiveJobsSortAccountNumber:   "left(c.account_number, 200)",
 		model.NoActiveJobsSortCustomer:        "left(lower(c.display_name), 200)",
 		model.NoActiveJobsSortAddress:         "left(lower(sl.address_line1), 200)",
@@ -101,7 +99,7 @@ func TestBuildNoActiveJobsListQueryEverySortKeyAndDirectionPerGrain(t *testing.T
 }
 
 func TestBuildNoActiveJobsSummaryQuery(t *testing.T) {
-	f := model.NoActiveJobsFilter{Statuses: []model.CustomerStatus{model.CustomerStatusActive}, Search: "saka"}
+	f := model.NoActiveJobsFilter{Search: "saka"}
 
 	for _, grain := range []model.NoActiveJobsGrain{model.NoActiveJobsCustomers, model.NoActiveJobsLocations} {
 		t.Run(string(grain), func(t *testing.T) {
@@ -110,8 +108,7 @@ func TestBuildNoActiveJobsSummaryQuery(t *testing.T) {
 
 			require.True(t, strings.HasPrefix(stmt.SQL, "SELECT count(*)\n"), stmt.SQL)
 			require.Contains(t, stmt.SQL, "NOT EXISTS (SELECT 1 FROM jobs a WHERE", "the same rows as the list")
-			require.Contains(t, stmt.SQL, "c.status::text = ANY($1::text[])")
-			require.Contains(t, stmt.SQL, "ph.number ILIKE $2", "the phone is still joined, the search needs it")
+			require.Contains(t, stmt.SQL, "ph.number ILIKE $1", "the phone is still joined, the search needs it")
 			require.NotContains(t, stmt.SQL, "ls.", "the summary needs no last service")
 			require.NotContains(t, stmt.SQL, "LIMIT $")
 			requirePlaceholdersMatchArgs(t, stmt)
@@ -146,7 +143,7 @@ func TestBuildNoActiveJobsQueryRejectsInvalidInput(t *testing.T) {
 
 func TestBuildNoActiveJobsQueryNeverPutsCallerTextInSQL(t *testing.T) {
 	hostile := `'; DROP TABLE customers; --`
-	f := model.NoActiveJobsFilter{Search: hostile, Statuses: []model.CustomerStatus{model.CustomerStatus(hostile)}}
+	f := model.NoActiveJobsFilter{Search: hostile}
 
 	stmt, err := repository.BuildNoActiveJobsListQuery(noActiveJobsQuery(model.NoActiveJobsLocations, f, model.NoActiveJobsSortCustomer, false))
 	require.NoError(t, err)

@@ -6,9 +6,6 @@ import (
 	"reportsgo/internal/service"
 )
 
-// creditLabel is the "Payment For" text of a payment made for a credit instead of an invoice.
-const creditLabel = "Credit"
-
 func toPaymentListResponse(res *service.ListPaymentsResult) dto.PaymentListResponse {
 	out := dto.PaymentListResponse{
 		Data: make([]dto.PaymentResponse, len(res.Items)),
@@ -31,11 +28,8 @@ func toPaymentListResponse(res *service.ListPaymentsResult) dto.PaymentListRespo
 	return out
 }
 
-// toPaymentForResponse is the "Payment For" cell: an invoice (labelled with its number) or a credit.
+// toPaymentForResponse is the "Payment For" cell: an invoice, labelled with its number.
 func toPaymentForResponse(invoiceID *int64, invoiceNumber *string) dto.PaymentForResponse {
-	if invoiceID == nil {
-		return dto.PaymentForResponse{Type: "credit", Label: creditLabel}
-	}
 	out := dto.PaymentForResponse{Type: "invoice", InvoiceID: invoiceID}
 	if invoiceNumber != nil {
 		out.Label = *invoiceNumber

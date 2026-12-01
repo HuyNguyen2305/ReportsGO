@@ -62,9 +62,8 @@ func TestCustomerListResponseJSONContract(t *testing.T) {
 		Items: []model.CustomerRow{
 			{
 				ID: 15, Name: "Ada Lovelace", AccountNumber: "70001",
-				Email: strPtr("ada@example.com"), Phone: strPtr("555-0101"), SourceID: int64Ptr(2), Source: strPtr("Google"),
+				Email: strPtr("ada@example.com"), Phone: strPtr("555-0101"),
 				CreatedAt: time.Date(2026, 10, 22, 8, 15, 30, 123456000, time.UTC),
-				TopNote:   "Gate code 1234",
 				Address:   &model.LookupAddress{Line1: "1 2", City: "3", State: "4", Zip: "5"},
 				FirstJob: &model.CustomerFirstJob{
 					ID: 40, ServiceTypeID: 3, ServiceType: "Blank Service 123",
@@ -92,16 +91,16 @@ func TestCustomerListResponseJSONContract(t *testing.T) {
 		"data": [
 			{
 				"id": 15, "customer": {"id": 15, "name": "Ada Lovelace"}, "account_number": "70001",
-				"email": "ada@example.com", "phone": "555-0101", "source": {"id": 2, "name": "Google"},
-				"created_at": "2026-10-22T08:15:30.123456Z", "top_note": "Gate code 1234",
+				"email": "ada@example.com", "phone": "555-0101",
+				"created_at": "2026-10-22T08:15:30.123456Z",
 				"address": {"line1": "1 2", "line2": "", "city": "3", "state": "4", "zip": "5", "county": ""},
 				"first_job": {"id": 40, "service_type": {"id": 3, "name": "Blank Service 123"}, "created_at": "2026-11-02T03:42:00.000000Z"},
 				"completed_jobs": 2
 			},
 			{
 				"id": 3, "customer": {"id": 3, "name": "PerfTest"}, "account_number": "63701",
-				"email": null, "phone": null, "source": null,
-				"created_at": "2026-10-12T08:00:00.000000Z", "top_note": "", "address": null, "first_job": null,
+				"email": null, "phone": null,
+				"created_at": "2026-10-12T08:00:00.000000Z", "address": null, "first_job": null,
 				"completed_jobs": 0
 			}
 		],
@@ -137,11 +136,6 @@ func TestCustomerListQueryParsing(t *testing.T) {
 		{"no query", "", service.ListCustomersParams{}},
 		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&q=ada&sort=email&order=desc&limit=25&cursor=abc",
 			service.ListCustomersParams{From: "2026-10-01", To: "2026-10-31", Search: "ada", Sort: "email", Order: "desc", Limit: "25", Cursor: "abc"}},
-		{"repeated key", "?lead_source_id=1&lead_source_id=2", service.ListCustomersParams{LeadSourceIDs: []string{"1", "2"}}},
-		{"comma separated", "?lead_source_id=1,2", service.ListCustomersParams{LeadSourceIDs: []string{"1", "2"}}},
-		{"repeated and comma separated mixed", "?lead_source_id=1,2&lead_source_id=3", service.ListCustomersParams{LeadSourceIDs: []string{"1", "2", "3"}}},
-		{"whitespace and blanks are dropped", "?lead_source_id=%201%20,,2,&lead_source_id=", service.ListCustomersParams{LeadSourceIDs: []string{"1", "2"}}},
-		{"only blanks leaves the list empty", "?lead_source_id=,", service.ListCustomersParams{}},
 		{"empty single values stay empty strings", "?from=&limit=", service.ListCustomersParams{}},
 
 		{"percent-encoded at sign", "?q=ada%40example.com", service.ListCustomersParams{Search: "ada@example.com"}},
@@ -242,11 +236,11 @@ func TestCustomerListMapsServiceErrors(t *testing.T) {
 	t.Run("validation details reach the client", func(t *testing.T) {
 		svc := handlermocks.NewMockCustomerService(t)
 		svc.EXPECT().List(mock.Anything, mock.Anything).Return(nil,
-			model.InvalidInput(model.FieldError{Field: "lead_source_id", Message: "must be positive whole numbers"})).Once()
+			model.InvalidInput(model.FieldError{Field: "sort", Message: "is not valid"})).Once()
 
-		rec := do(customerEngine(svc), http.MethodGet, customersPath+"?lead_source_id=x", "")
+		rec := do(customerEngine(svc), http.MethodGet, customersPath+"?sort=x", "")
 
-		require.Equal(t, []dto.ErrorDetail{{Field: "lead_source_id", Message: "must be positive whole numbers"}}, decodeError(t, rec).Details)
+		require.Equal(t, []dto.ErrorDetail{{Field: "sort", Message: "is not valid"}}, decodeError(t, rec).Details)
 	})
 }
 
@@ -295,7 +289,6 @@ func TestCustomerResponsesAreNeverCached(t *testing.T) {
 
 	t.Run("filters", func(t *testing.T) {
 		svc := handlermocks.NewMockCustomerService(t)
-		svc.EXPECT().FilterOptions(mock.Anything).Return(&service.CustomerFilterOptions{}, nil).Once()
 
 		rec := do(customerEngine(svc), http.MethodGet, customersPath+"/filters", "")
 		require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
@@ -303,54 +296,14 @@ func TestCustomerResponsesAreNeverCached(t *testing.T) {
 }
 
 func TestCustomerFiltersResponseJSONContract(t *testing.T) {
-	svc := handlermocks.NewMockCustomerService(t)
-	svc.EXPECT().FilterOptions(mock.Anything).Return(&service.CustomerFilterOptions{
-		LeadSources: []model.LeadSource{{ID: 1, Name: "Facebook"}, {ID: 2, Name: "Google"}},
-	}, nil).Once()
-
-	rec := do(customerEngine(svc), http.MethodGet, customersPath+"/filters", "")
+	rec := do(customerEngine(handlermocks.NewMockCustomerService(t)), http.MethodGet, customersPath+"/filters", "")
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{
-		"lead_sources": [{"id": 1, "name": "Facebook"}, {"id": 2, "name": "Google"}],
-		"sort_keys": ["customer", "account_number", "email", "phone", "address", "source", "created_at"],
+		"sort_keys": ["customer", "account_number", "email", "phone", "address", "created_at"],
 		"default_sort": {"key": "created_at", "order": "desc"},
 		"limits": {"default": 50, "max": 200}
 	}`, rec.Body.String())
-}
-
-func TestCustomerFiltersWithNoSourcesUseAnEmptyArray(t *testing.T) {
-	svc := handlermocks.NewMockCustomerService(t)
-	svc.EXPECT().FilterOptions(mock.Anything).Return(&service.CustomerFilterOptions{}, nil).Once()
-
-	rec := do(customerEngine(svc), http.MethodGet, customersPath+"/filters", "")
-
-	require.Contains(t, rec.Body.String(), `"lead_sources":[]`)
-}
-
-func TestCustomerFiltersServiceError(t *testing.T) {
-	svc := handlermocks.NewMockCustomerService(t)
-	svc.EXPECT().FilterOptions(mock.Anything).Return(nil, errors.New("db down")).Once()
-
-	rec := do(customerEngine(svc), http.MethodGet, customersPath+"/filters", "")
-
-	require.Equal(t, http.StatusInternalServerError, rec.Code)
-	require.Equal(t, "internal_error", decodeError(t, rec).Code)
-	require.NotContains(t, rec.Body.String(), "db down")
-}
-
-func TestCustomerFiltersPassTheRequestContextToTheService(t *testing.T) {
-	type key struct{}
-	svc := handlermocks.NewMockCustomerService(t)
-	svc.EXPECT().FilterOptions(mock.MatchedBy(func(ctx context.Context) bool { return ctx.Value(key{}) == "marker" })).
-		Return(&service.CustomerFilterOptions{}, nil).Once()
-
-	req := httptest.NewRequest(http.MethodGet, customersPath+"/filters", nil).
-		WithContext(context.WithValue(context.Background(), key{}, "marker"))
-	rec := httptest.NewRecorder()
-	customerEngine(svc).ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusOK, rec.Code)
 }
 
 func TestCustomerRoutes(t *testing.T) {

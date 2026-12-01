@@ -10,10 +10,10 @@ import (
 const paymentAlias = "p"
 
 // paymentSorts is the complete list of things the report can be sorted by. SQL text for ORDER BY and the
-// keyset condition comes only from this table, never from the caller. A credit has no invoice number and
-// sorts as the word "credit".
+// keyset condition comes only from this table, never from the caller.
+
 var paymentSorts = map[model.PaymentSortKey]sortSpec{
-	model.PaymentSortPaymentFor: {expr: `lower(coalesce(i.document_number, 'credit'))`, cast: "text"},
+	model.PaymentSortPaymentFor: {expr: `lower(i.document_number)`, cast: "text"},
 	model.PaymentSortCustomer:   {expr: `lower(c.display_name)`, cast: "text"},
 	model.PaymentSortMethod:     {expr: `p.method_type::text`, cast: "text"},
 	model.PaymentSortDate:       {expr: `p.payment_date`, cast: "date"},
@@ -30,6 +30,7 @@ LEFT JOIN billing_documents i ON i.id = p.invoice_id`
 
 // applyPaymentFilter adds the filter's conditions. List and Summary share it.
 func applyPaymentFilter(w *whereBuilder, f model.PaymentFilter) error {
+	w.add("p.invoice_id IS NOT NULL")
 	switch f.Lifecycle {
 	case model.LifecycleActive, "":
 		w.add("p.deleted_at IS NULL")

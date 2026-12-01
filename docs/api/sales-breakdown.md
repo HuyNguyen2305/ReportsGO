@@ -4,8 +4,8 @@ Read-only. All endpoints are `GET` and live under `/api/v1/reports`. Every respo
 JSON and carries `Cache-Control: no-store` and an `X-Request-ID` header. Money is a decimal string with two places
 (`"148.56"`), never a JSON number.
 
-Revenue and Sales Forecast are the same report: a month grid with one row per group (client, service, item, staff,
-source or tag), the twelve months of a year and a total. The `type` parameter picks which one, the way `parent_type`
+Revenue and Sales Forecast are the same report: a month grid with one row per group (client, service or item),
+the twelve months of a year and a total. The `type` parameter picks which one, the way `parent_type`
 tells invoices and estimates apart.
 
 | Endpoint | Purpose |
@@ -22,10 +22,10 @@ Anything not listed here is rejected (see [Strictness](#strictness)).
 | Parameter | Type | Meaning | Default |
 |---|---|---|---|
 | `type` | `forecast` \| `revenue` | Which report; see [What counts](#what-counts) | **required** |
-| `by` | `client` \| `service` \| `item` \| `staff` \| `source` \| `tag` | What one row is; see [Groupings](#groupings) | **required** |
+| `by` | `client` \| `service` \| `item` | What one row is; see [Groupings](#groupings) | **required** |
 | `year` | int, 2000 – 2100 | The calendar year. Months are read in the server's `APP_TIMEZONE` (UTC by default). | current year |
-| `group` | multi | Ids of the chosen grouping (service type, item, staff, lead source or tag ids; customer ids for clients). A tag that exists only as an invoice tag has a **negative** id (see [Groupings](#groupings)); no other id is negative. | all |
-| `measure` | `collected` \| `collected_without_tax` | Revenue only; with `type=forecast` it is a 422 | `collected` |
+| `group` | multi | Ids of the chosen grouping (service type or item ids; customer ids for clients). | all |
+| `measure` | `collected` | Revenue only; with `type=forecast` it is a 422 | `collected` |
 | `method` | multi | `cash`, `check`, `card`, `other`. Revenue only; with `type=forecast` it is a 422 | all |
 | `q` | text | Case-insensitive substring of the group name, and of the account number for clients. LIKE wildcards are matched literally. | none |
 | `sort` | key | `name`, `account_number` (clients only), `jan` … `dec`, `total` | `name` |
@@ -40,17 +40,14 @@ Anything not listed here is rejected (see [Strictness](#strictness)).
 
 | `type` | Each amount is | In the month of |
 |---|---|---|
-| `forecast` | every job that is **not deleted, not cancelled and scheduled**, at its invoice value; plus every **invoice without a job** that is sent or paid and not archived or deleted, at its total | the job's scheduled time (business time zone); the invoice date |
-| `revenue` | every **payment** for an invoice that is paid and not deleted: its amount, or with `measure=collected_without_tax` its amount less its share of the invoice's tax (as in [Payments Collected](payments-collected.md)) | the payment date |
-| | every **credit application** to an invoice, i.e. credit that was paid for and is now used: its amount (or less its share of the invoice's tax, as above) | the day it is applied |
+| `forecast` | every job that is **not deleted, not cancelled and scheduled**, at its invoice value; plus every **invoice without a job** that is sent or paid and not deleted, at its total | the job's scheduled time (business time zone); the invoice date |
+| `revenue` | every **payment** for an invoice that is paid and not deleted: its amount | the payment date |
 
-A payment counts whatever became of its invoice (voided, archived or deleted), as in
+A payment counts whatever became of its invoice (voided or deleted), as in
 [Payments Collected](payments-collected.md): it is cash that was collected, unless the payment itself was refunded,
 failed or deleted.
 
-Credit payments (buying a credit) are not revenue; the credit is revenue when it is applied to an invoice, and only a
-credit with a paid, not deleted payment counts. A credit application follows the payment method of its credit (the
-`method` filter). Pending, failed and refunded payments do not count. Recurring invoices are not
+Pending, failed and refunded payments do not count. Recurring invoices are not
 projected into the forecast. Unscheduled jobs are not forecast.
 
 ### Groupings
@@ -60,15 +57,8 @@ projected into the forecast. Unscheduled jobs are not forecast.
 | `client` | the job's, invoice's or payment's customer | never |
 | `service` | the service type of the job (for revenue, of the paid invoice's job) | there is no job |
 | `item` | each line item of the invoice, at its share of the amount: `amount × line total ÷ sum of the invoice's line totals`, rounded to the cent, the biggest line taking the rounding remainder. A forecast job is split over the lines of its invoices that are not void or deleted. | there are no lines (for a job: no invoice yet) |
-| `staff` | forecast: the job's assignee. Revenue: the staff member who took the payment, as in [Payments Collected](payments-collected.md) | forecast: there is no job, or nobody is assigned. Revenue: nobody took the payment (an online card payment) or it is used credit |
-| `source` | the customer's lead source | the customer has no source |
-| `tag` | **each** distinct tag of the job and of its invoice (a forecast job: of its invoices). Only invoices that are not void or deleted lend their tags, archived ones do | there is no tag on either |
 
-Tags are told apart by name (ignoring case): a job tag and an invoice tag with the same name are one row, with the job
-tag's id. An invoice tag that no job tag shares a name with is a row of its own, with the **negated** id of the lowest
-invoice tag of that name (so `VIP` and `vip` are one row, and the other ids of that name are not valid in `group`).
-A payment on a void or deleted invoice is still revenue, but it takes the tags of its job only.
-A job with two tags counts under both tag rows, so the tag rows can add up to more than the total. On the item
+On the item
 grouping the shares of a fact add up to its amount exactly, so the total is the same as in the other groupings: the
 biggest line takes what the other lines' rounded shares leave.
 
@@ -86,7 +76,7 @@ biggest line takes what the other lines' rounded shares leave.
     }
   ],
   "unassigned": {
-    "label": "Revenue w/o a source",
+    "label": "Additional invoice revenue",
     "months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","10.00","708.80","0.00","0.00"],
     "total": "718.80"
   },
@@ -98,23 +88,21 @@ biggest line takes what the other lines' rounded shares leave.
   },
   "year": 2026,
   "type": "revenue",
-  "by": "source"
+  "by": "client"
 }
 ```
 
 - `months` always has twelve entries, January first. `account_number` is set for clients and `null` otherwise.
 - A group is listed when it has at least one amount in the year (even if they add up to zero).
 - `unassigned` is the line of amounts that belong to no group, with the label the screen shows (for example
-  "Sales forecast w/o services", "Additional invoice revenue", "Revenue w/o a source", "Untagged"). It is `null` on
+  "Sales forecast w/o services", "Additional invoice revenue"). It is `null` on
   later pages, when it is zero, and when a `group` or `q` filter is set.
 - `summary` is present on the first page (no `cursor`) and `null` on later pages. `count` is the number of rows over
-  all pages. `months` and `total` are the **true totals**: every row plus `unassigned`, each amount counted once (a
-  job under two tags is counted once). With a `group` or `q` filter they cover the kept rows only.
+  all pages. `months` and `total` are the **true totals**: every row plus `unassigned`, each amount counted once.
+  With a `group` or `q` filter they cover the kept rows only.
 - Rows, unassigned line and summary are read in one database snapshot.
 - The "First name" setting and the Revenue "Details" tab are not part of this endpoint: the first is a display choice,
-  the second is the [Payments Collected](payments-collected.md) list for the payments, plus the credit applications of
-  the year, which Revenue counts on the day they are applied and Payments Collected does not list (they are not cash
-  received; the [Sales Tax Summary](sales-tax-summary.md) counts them too).
+  the second is the [Payments Collected](payments-collected.md) list for the payments.
 
 ### Paging
 
@@ -164,15 +152,12 @@ are found with `q` instead. `sort_keys` is the client list; the other groupings 
 ```json
 {
   "types": ["forecast", "revenue"],
-  "bys": ["client", "service", "item", "staff", "source", "tag"],
-  "measures": ["collected", "collected_without_tax"],
+  "bys": ["client", "service", "item"],
+  "measures": ["collected"],
   "methods": ["cash", "check", "card", "other"],
   "groups": {
     "service": [{ "id": 1, "name": "Bi-Monthly Service" }],
-    "item": [{ "id": 7, "name": "Travel Fee" }],
-    "staff": [{ "id": 2, "name": "thon nguyen" }],
-    "source": [{ "id": 3, "name": "Facebook" }],
-    "tag": [{ "id": -1, "name": "a" }, { "id": 1, "name": "VIP" }]
+    "item": [{ "id": 7, "name": "Travel Fee" }]
   },
   "sort_keys": ["name", "account_number", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "total"],
   "default_sort": { "key": "name", "order": "asc" },
@@ -192,12 +177,7 @@ Browsers may call these endpoints from the origins listed in `CORS_ALLOWED_ORIGI
 # Sales Forecast by client for this year
 curl.exe "http://localhost:8080/api/v1/reports/sales-breakdown?type=forecast&by=client"
 
-# Revenue by service in 2026, without tax, card payments only
-curl.exe "http://localhost:8080/api/v1/reports/sales-breakdown?type=revenue&by=service&year=2026&measure=collected_without_tax&method=card"
+# Revenue by service in 2026, card payments only
+curl.exe "http://localhost:8080/api/v1/reports/sales-breakdown?type=revenue&by=service&year=2026&method=card"
 
-# Revenue by staff, biggest October first
-curl.exe "http://localhost:8080/api/v1/reports/sales-breakdown?type=revenue&by=staff&sort=oct&order=desc"
-
-# Forecast for two tags only
-curl.exe "http://localhost:8080/api/v1/reports/sales-breakdown?type=forecast&by=tag&group=1,2"
 ```

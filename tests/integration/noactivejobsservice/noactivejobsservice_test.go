@@ -88,7 +88,6 @@ func TestListRejectsInvalidInputBeforeTouchingTheDatabase(t *testing.T) {
 		grain model.NoActiveJobsGrain
 		p     service.ListNoActiveJobsParams
 	}{
-		{model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{Status: []string{"vip"}}},
 		{model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{Sort: "city"}},
 		{model.NoActiveJobsLocations, service.ListNoActiveJobsParams{Sort: "total"}},
 		{model.NoActiveJobsLocations, service.ListNoActiveJobsParams{Cursor: "garbage"}},

@@ -79,7 +79,6 @@ func TestCustomersReport(t *testing.T) {
 	require.NotNil(t, out.Page.NextCursor)
 	require.Equal(t, &dto.NoActiveJobsSummaryResponse{Count: 11}, out.Summary)
 	first := out.Data[0]
-	require.Equal(t, "active", first.Status)
 	require.Equal(t, "70001", first.AccountNumber)
 	require.Equal(t, "Ada Lovelace", first.Customer)
 	require.NotNil(t, first.Phone)
@@ -106,7 +105,7 @@ func TestCustomersReport(t *testing.T) {
 func TestLocationsReport(t *testing.T) {
 	srv := newServer(t)
 
-	resp, body := get(t, srv, locationsPath+"?status=lead")
+	resp, body := get(t, srv, locationsPath+"?q=63730")
 
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	var out dto.NoActiveJobsLocationsListResponse
@@ -114,7 +113,6 @@ func TestLocationsReport(t *testing.T) {
 	require.Len(t, out.Data, 1)
 	require.Equal(t, int64(1), out.Summary.Count)
 	row := out.Data[0]
-	require.Equal(t, "lead", row.Status)
 	require.Equal(t, "63730", row.AccountNumber)
 	require.Equal(t, dto.ServiceAddressResponse{Line1: "1 Main St", Line2: "", City: "Austin", Zip: "73301"}, row.Address)
 	require.NotZero(t, row.CustomerID)
@@ -126,14 +124,13 @@ func TestReportsRejectInvalidRequestsWithFieldDetails(t *testing.T) {
 	tests := []struct {
 		name, path, query, field, msg string
 	}{
-		{"unknown status", customersPath, "?status=vip", "status", "must be one of: active, inactive, lead, archived"},
 		{"customers have no city sort", customersPath, "?sort=city", "sort",
-			"must be one of: status, account_number, customer, last_service_type, job_status, last_service_date"},
+			"must be one of: account_number, customer, last_service_type, job_status, last_service_date"},
 		{"locations have no total sort", locationsPath, "?sort=total", "sort",
-			"must be one of: status, account_number, customer, address, city, zip, last_service_type, job_status, last_service_date"},
+			"must be one of: account_number, customer, address, city, zip, last_service_type, job_status, last_service_date"},
 		{"unknown parameter", customersPath, "?from=2026-10-01", "from", "is not a supported parameter"},
 		{"bad cursor", locationsPath, "?cursor=x", "cursor", "is not a valid cursor"},
-		{"a cursor from the other sort", customersPath, "?sort=status&cursor=eyJrIjoiY3VzdG9tZXIiLCJkIjpmYWxzZSwidiI6ImEiLCJpZCI6MX0", "cursor", "does not match the requested sort"},
+		{"a cursor from the other sort", customersPath, "?sort=account_number&cursor=eyJrIjoiY3VzdG9tZXIiLCJkIjpmYWxzZSwidiI6ImEiLCJpZCI6MX0", "cursor", "does not match the requested sort"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -159,8 +156,7 @@ func TestFiltersEndpoints(t *testing.T) {
 
 	_, customers := get(t, srv, customersPath+"/filters")
 	require.JSONEq(t, `{
-		"statuses": ["active", "inactive", "lead", "archived"],
-		"sort_keys": ["status", "account_number", "customer", "last_service_type", "job_status", "last_service_date"],
+		"sort_keys": ["account_number", "customer", "last_service_type", "job_status", "last_service_date"],
 		"default_sort": {"key": "customer", "order": "asc"},
 		"limits": {"default": 50, "max": 200}
 	}`, string(customers))
@@ -168,8 +164,7 @@ func TestFiltersEndpoints(t *testing.T) {
 	resp, locations := get(t, srv, locationsPath+"/filters")
 	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 	require.JSONEq(t, `{
-		"statuses": ["active", "inactive", "lead", "archived"],
-		"sort_keys": ["status", "account_number", "customer", "address", "city", "zip", "last_service_type", "job_status", "last_service_date"],
+		"sort_keys": ["account_number", "customer", "address", "city", "zip", "last_service_type", "job_status", "last_service_date"],
 		"default_sort": {"key": "customer", "order": "asc"},
 		"limits": {"default": 50, "max": 200}
 	}`, string(locations))

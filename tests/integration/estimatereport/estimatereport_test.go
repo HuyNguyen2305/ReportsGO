@@ -173,16 +173,13 @@ func TestEstimateFields(t *testing.T) {
 	require.NotZero(t, e.Customer.ID)
 	require.Equal(t, "012222222", *e.Phone)
 	require.Equal(t, "d@cm.co", *e.BillingEmail)
-	require.Equal(t, "Thọ Nguyễn Quang", *e.CreatedBy)
 	require.Equal(t, "2026-10-19", e.Date)
 	require.Equal(t, "24.40", e.Total)
 	require.Equal(t, "draft", e.Status)
-	require.Equal(t, "draft", e.SignatureStatus)
 
 	accepted := get(t, srv, listPath+"?status=accepted").list(t)
 	require.Len(t, accepted.Data, 1)
 	require.Equal(t, "150.00", accepted.Data[0].Total)
-	require.Equal(t, "signed", accepted.Data[0].SignatureStatus)
 	require.Nil(t, accepted.Data[0].Phone, "that customer has no phone")
 }
 
@@ -193,7 +190,7 @@ func TestNullableFieldsAreJSONNull(t *testing.T) {
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"?q=EN2").body, &list))
 	e := list["data"].([]any)[0].(map[string]any)
 
-	for _, k := range []string{"phone", "billing_email", "created_by"} {
+	for _, k := range []string{"phone", "billing_email"} {
 		require.Contains(t, e, k)
 		require.Nil(t, e[k], k)
 	}
@@ -273,10 +270,7 @@ func TestFilters(t *testing.T) {
 		wantTotal string
 	}{
 		{"accepted", "?status=accepted", 1, "150.00"},
-		{"declined signature", "?signature_status=declined", 1, "75.50"},
-		{"signed", "?signature_status=signed", 1, "150.00"},
 		{"drafts", "?status=draft", 17, "472.62"},
-		{"archived tab", "?lifecycle=archived", 1, "40.00"},
 		{"deleted tab", "?lifecycle=deleted", 1, "10.00"},
 		{"one day", "?from=2026-10-21&to=2026-10-21", 2, "225.50"},
 		{"open start", "?to=2026-10-08", 5, "179.82"},
@@ -339,15 +333,12 @@ func TestErrorContract(t *testing.T) {
 		{"unknown status", "?status=overdue", 422, "invalid_input", []string{"status"}},
 		{"invoice-only status paid", "?status=paid", 422, "invalid_input", []string{"status"}},
 		{"invoice-only status void", "?status=void", 422, "invalid_input", []string{"status"}},
-		{"unknown signature status", "?signature_status=maybe", 422, "invalid_input", []string{"signature_status"}},
 		{"NUL in search", "?q=a%00b", 422, "invalid_input", []string{"q"}},
 		{"invalid UTF-8 in search", "?q=%FF%FE", 422, "invalid_input", []string{"q"}},
 		{"search too long", "?q=" + strings.Repeat("a", 101), 422, "invalid_input", []string{"q"}},
 		{"garbage cursor", "?cursor=garbage", 422, "invalid_input", []string{"cursor"}},
 		{"unknown parameter", "?statuss=draft", 422, "invalid_input", []string{"statuss"}},
 		{"invoice-only parameter service_id", "?service_id=1", 422, "invalid_input", []string{"service_id"}},
-		{"invoice-only parameter tag_id", "?tag_id=1", 422, "invalid_input", []string{"tag_id"}},
-		{"invoice-only parameter payment_term_id", "?payment_term_id=1", 422, "invalid_input", []string{"payment_term_id"}},
 		{"duplicated parameter", "?limit=1&limit=2", 422, "invalid_input", []string{"limit"}},
 		{"several field problems are reported together", "?limit=0&sort=bogus&status=x", 422, "invalid_input", []string{"limit", "sort", "status"}},
 		// Unsupported parameters are rejected before any value is validated, so they are reported alone.
@@ -431,8 +422,8 @@ func TestJSONContract(t *testing.T) {
 
 	estimate := list["data"].([]any)[0].(map[string]any)
 	require.Equal(t, []string{
-		"account_number", "billing_email", "created_by", "customer", "date", "estimate_number", "id", "phone",
-		"signature_status", "status", "total",
+		"account_number", "billing_email", "customer", "date", "estimate_number", "id", "phone",
+		"status", "total",
 	}, keysOf(estimate))
 	require.Equal(t, []string{"id", "name"}, keysOf(estimate["customer"].(map[string]any)))
 
@@ -445,7 +436,7 @@ func TestJSONContract(t *testing.T) {
 	var filters map[string]any
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &filters))
 	require.Equal(t, []string{
-		"default_sort", "lifecycles", "limits", "signature_statuses", "sort_keys", "statuses",
+		"default_sort", "lifecycles", "limits", "sort_keys", "statuses",
 	}, keysOf(filters))
 
 	var errBody map[string]any
@@ -464,9 +455,8 @@ func TestFiltersEndpointMatchesWhatTheListAccepts(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp.body, &f))
 
 	require.Equal(t, []string{"draft", "sent", "accepted", "declined"}, f.Statuses)
-	require.Equal(t, []string{"draft", "pending", "signed", "declined"}, f.SignatureStatuses)
-	require.Equal(t, []string{"active", "archived", "deleted"}, f.Lifecycles)
-	require.Len(t, f.SortKeys, 10)
+	require.Equal(t, []string{"active", "deleted"}, f.Lifecycles)
+	require.Len(t, f.SortKeys, 8)
 	require.Equal(t, dto.SortResponse{Key: "date", Order: "desc"}, f.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: 50, Max: 200}, f.Limits)
 
@@ -476,9 +466,6 @@ func TestFiltersEndpointMatchesWhatTheListAccepts(t *testing.T) {
 	}
 	for _, s := range f.Statuses {
 		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?status="+s).status, s)
-	}
-	for _, s := range f.SignatureStatuses {
-		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?signature_status="+s).status, s)
 	}
 	for _, l := range f.Lifecycles {
 		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?lifecycle="+l).status, l)

@@ -93,7 +93,7 @@ func TestListReturnsTheCurrentReportWithItsSummary(t *testing.T) {
 	require.False(t, out.Page.HasMore)
 	require.Nil(t, out.Page.NextCursor)
 	require.Equal(t, &dto.AgingSummaryResponse{
-		Count: 2, D0to30: "169.00", D31to60: "0.00", D61to90: "0.00", D90Plus: "0.00", Total: "169.00", AvailableCredit: "300.00",
+		Count: 2, D0to30: "169.00", D31to60: "0.00", D61to90: "0.00", D90Plus: "0.00", Total: "169.00",
 	}, out.Summary)
 
 	row := out.Data[0]
@@ -102,9 +102,6 @@ func TestListReturnsTheCurrentReportWithItsSummary(t *testing.T) {
 	require.NotNil(t, row.Location)
 	require.Equal(t, "70.00", row.D0to30)
 	require.Equal(t, "70.00", row.Total)
-	require.Equal(t, "300.00", row.AvailableCredit)
-	require.Equal(t, &dto.AgingCardResponse{Processor: "stripe", Last4: "3222", Expires: "12/2032"}, row.CreditCard)
-	require.Nil(t, out.Data[1].CreditCard)
 }
 
 func TestListPointInTimeAndPaging(t *testing.T) {
@@ -120,7 +117,7 @@ func TestListPointInTimeAndPaging(t *testing.T) {
 
 	second := list(t, srv, "?as_of=2026-11-30&limit=2&sort=total&order=desc&cursor="+*first.Page.NextCursor)
 	require.Len(t, second.Data, 1)
-	require.Equal(t, "20.00", second.Data[0].Total)
+	require.Equal(t, "70.00", second.Data[0].Total)
 	require.Nil(t, second.Summary)
 }
 
@@ -142,7 +139,7 @@ func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 		{"future as_of", "?as_of=2026-10-22", "as_of", "must not be in the future"},
 		{"bad as_of", "?as_of=yesterday", "as_of", "must be a date in YYYY-MM-DD format"},
 		{"days", "?days=45", "days", "must be one of: 30, 60, 90"},
-		{"sort", "?sort=name", "sort", "must be one of: customer, total, d0_30, d31_60, d61_90, d90_plus, available_credit"},
+		{"sort", "?sort=name", "sort", "must be one of: customer, total, d0_30, d31_60, d61_90, d90_plus"},
 		{"unknown parameter", "?from=2026-10-01", "from", "is not a supported parameter"},
 		{"bad service type", "?service_type=abc", "service_type", "must be positive whole numbers"},
 		{"bad cursor", "?cursor=x", "cursor", "is not a valid cursor"},
@@ -177,7 +174,7 @@ func TestFiltersEndpoint(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &out))
 	require.Equal(t, []int{30, 60, 90}, out.Days)
 	require.NotEmpty(t, out.ServiceTypes)
-	require.Equal(t, []string{"customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus", "available_credit"}, out.SortKeys)
+	require.Equal(t, []string{"customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus"}, out.SortKeys)
 	require.Equal(t, dto.SortResponse{Key: "customer", Order: "asc"}, out.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize}, out.Limits)
 }
@@ -211,5 +208,5 @@ func TestListAPaidInvoiceHasNoBalanceTodayButIsReplayedForAnEarlierDay(t *testin
 	// the invoices 85009 (148.56) and 85004 (138.63) of AAA1 ccc1 are marked paid, and were paid on 10-15
 	require.Equal(t, "2026-12-01", today.AsOf)
 	require.Equal(t, "287.19", total(earlier, "AAA1 ccc1"), "still owing the day before the payments")
-	require.Equal(t, "20.00", total(today, "AAA1 ccc1"), "today only 85032 is left, after its payment and credit")
+	require.Equal(t, "70.00", total(today, "AAA1 ccc1"), "today only 85032 is left, after its part payment")
 }

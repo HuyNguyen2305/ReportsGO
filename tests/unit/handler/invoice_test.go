@@ -65,21 +65,20 @@ func TestListResponseJSONContract(t *testing.T) {
 		Items: []model.InvoiceRow{
 			{
 				ID: 7, InvoiceNumber: "85005", AccountNumber: "63714", CustomerID: 5, CustomerName: "#F Last Name",
-				Job: strPtr("Blank Service 123 (S1 S2)"), FrequencyLabel: "With each job", BillingEmail: strPtr("d@cm.co"),
-				Date: time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC), Total: 15226, Discount: 0,
-				Tags: []string{"a", "b"}, PaymentTermsName: strPtr("Net 30 Terms"), PaymentTermsDescription: strPtr("Payment is due within 30 days."),
-				Status: model.InvoicePaid, SignatureStatus: model.SignatureDraft,
+				Job: strPtr("Blank Service 123 (S1 S2)"), BillingEmail: strPtr("d@cm.co"),
+				Date: time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC), Total: 15226,
+				Status: model.InvoicePaid,
 			},
 			{
 				ID: 8, InvoiceNumber: "N1", AccountNumber: "63716", CustomerID: 6, CustomerName: "# D",
-				FrequencyLabel: "", Date: time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), Total: -500, Discount: 123,
-				Status: model.InvoiceDraft, SignatureStatus: model.SignatureDraft,
+				Date: time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), Total: -500,
+				Status: model.InvoiceDraft,
 			},
 		},
 		Limit:      50,
 		HasMore:    true,
 		NextCursor: "opaque-cursor",
-		Summary:    &model.InvoiceSummary{Count: 21, Total: 242840, Discount: 123, Outstanding: 26400},
+		Summary:    &model.InvoiceSummary{Count: 21, Total: 242840, Outstanding: 26400},
 		From:       time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
 
@@ -91,24 +90,20 @@ func TestListResponseJSONContract(t *testing.T) {
 			{
 				"id": 7, "invoice_number": "85005", "account_number": "63714",
 				"customer": {"id": 5, "name": "#F Last Name"},
-				"job": "Blank Service 123 (S1 S2)", "frequency": "With each job", "billing_email": "d@cm.co",
-				"date": "2026-10-11", "total": "152.26", "discount": "0.00",
-				"tags": ["a", "b"],
-				"payment_terms": {"name": "Net 30 Terms", "description": "Payment is due within 30 days."},
-				"status": "paid", "signature_status": "draft"
+				"job": "Blank Service 123 (S1 S2)", "billing_email": "d@cm.co",
+				"date": "2026-10-11", "total": "152.26",
+				"status": "paid"
 			},
 			{
 				"id": 8, "invoice_number": "N1", "account_number": "63716",
 				"customer": {"id": 6, "name": "# D"},
-				"job": null, "frequency": "", "billing_email": null,
-				"date": "2026-10-10", "total": "-5.00", "discount": "1.23",
-				"tags": [],
-				"payment_terms": null,
-				"status": "draft", "signature_status": "draft"
+				"job": null, "billing_email": null,
+				"date": "2026-10-10", "total": "-5.00",
+				"status": "draft"
 			}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
-		"summary": {"count": 21, "total": "2428.40", "discount": "1.23", "outstanding": "264.00"},
+		"summary": {"count": 21, "total": "2428.40", "outstanding": "264.00"},
 		"range": {"from": "2026-10-01", "to": null}
 	}`, rec.Body.String())
 }
@@ -137,17 +132,16 @@ func TestListQueryParsing(t *testing.T) {
 		want  service.ListInvoicesParams
 	}{
 		{"no query", "", service.ListInvoicesParams{}},
-		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&lifecycle=archived&q=saliba&sort=total&order=desc&limit=25&cursor=abc",
-			service.ListInvoicesParams{From: "2026-10-01", To: "2026-10-31", Lifecycle: "archived", Search: "saliba",
+		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&lifecycle=deleted&q=saliba&sort=total&order=desc&limit=25&cursor=abc",
+			service.ListInvoicesParams{From: "2026-10-01", To: "2026-10-31", Lifecycle: "deleted", Search: "saliba",
 				Sort: "total", Order: "desc", Limit: "25", Cursor: "abc"}},
 		{"repeated key", "?status=paid&status=sent", service.ListInvoicesParams{Status: []string{"paid", "sent"}}},
 		{"comma separated", "?status=paid,sent", service.ListInvoicesParams{Status: []string{"paid", "sent"}}},
 		{"repeated and comma separated mixed", "?status=paid,sent&status=void", service.ListInvoicesParams{Status: []string{"paid", "sent", "void"}}},
 		{"whitespace and blanks are dropped", "?status=%20paid%20,,sent,&status=", service.ListInvoicesParams{Status: []string{"paid", "sent"}}},
-		{"only blanks leaves the list empty", "?status=&tag_id=,", service.ListInvoicesParams{}},
-		{"every multi-value parameter", "?status=paid&signature_status=signed&service_id=1,2&tag_id=3&payment_term_id=4",
-			service.ListInvoicesParams{Status: []string{"paid"}, SignatureStatus: []string{"signed"},
-				ServiceIDs: []string{"1", "2"}, TagIDs: []string{"3"}, PaymentTermIDs: []string{"4"}}},
+		{"only blanks leaves the list empty", "?status=&service_id=,", service.ListInvoicesParams{}},
+		{"every multi-value parameter", "?status=paid&service_id=1,2",
+			service.ListInvoicesParams{Status: []string{"paid"}, ServiceIDs: []string{"1", "2"}}},
 		{"empty single values stay empty strings", "?from=&limit=", service.ListInvoicesParams{}},
 
 		{"percent-encoded at sign", "?q=d%40cm.co", service.ListInvoicesParams{Search: "d@cm.co"}},
@@ -315,8 +309,6 @@ func TestFiltersResponseJSONContract(t *testing.T) {
 	svc := handlermocks.NewMockInvoiceService(t)
 	svc.EXPECT().FilterOptions(mock.Anything).Return(&service.InvoiceFilterOptions{
 		ServiceTypes: []model.ServiceType{{ID: 1, Name: "Bi-Monthly Service"}},
-		Tags:         []model.InvoiceTag{{ID: 2, Name: "a"}, {ID: 3, Name: "b"}},
-		PaymentTerms: []model.PaymentTerm{{ID: 4, Name: "Net 30 Terms", Description: "30 days"}},
 	}, nil).Once()
 
 	rec := do(invoiceEngine(svc), http.MethodGet, invoicesPath+"/filters", "")
@@ -325,13 +317,10 @@ func TestFiltersResponseJSONContract(t *testing.T) {
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	require.JSONEq(t, `{
 		"service_types": [{"id": 1, "name": "Bi-Monthly Service"}],
-		"tags": [{"id": 2, "name": "a"}, {"id": 3, "name": "b"}],
-		"payment_terms": [{"id": 4, "name": "Net 30 Terms", "description": "30 days"}],
 		"statuses": ["draft", "sent", "paid", "void"],
-		"signature_statuses": ["draft", "pending", "signed", "declined"],
-		"lifecycles": ["active", "archived", "deleted"],
+		"lifecycles": ["active", "deleted"],
 		"sort_keys": ["account_number", "invoice_number", "customer", "job", "billing_email", "date",
-		              "total", "discount", "status", "signature_status", "payment_terms"],
+		              "total", "status"],
 		"default_sort": {"key": "date", "order": "desc"},
 		"limits": {"default": 50, "max": 200}
 	}`, rec.Body.String())
@@ -344,8 +333,6 @@ func TestFiltersResponseWithNoOptionsUsesEmptyArrays(t *testing.T) {
 	rec := do(invoiceEngine(svc), http.MethodGet, invoicesPath+"/filters", "")
 
 	require.Contains(t, rec.Body.String(), `"service_types":[]`)
-	require.Contains(t, rec.Body.String(), `"tags":[]`)
-	require.Contains(t, rec.Body.String(), `"payment_terms":[]`)
 }
 
 func TestFiltersServiceError(t *testing.T) {

@@ -69,22 +69,19 @@ func listInvoices(ctx context.Context, conn db.DBTX, q model.InvoiceQuery) ([]mo
 	out := make([]model.InvoiceRow, 0, q.Limit+1)
 	for rows.Next() {
 		var (
-			row               model.InvoiceRow
-			total, discount   int64
-			status, signature string
+			row    model.InvoiceRow
+			total  int64
+			status string
 		)
 		if err := rows.Scan(
 			&row.ID, &row.InvoiceNumber, &row.AccountNumber, &row.CustomerID, &row.CustomerName,
-			&row.Job, &row.FrequencyLabel, &row.BillingEmail, &row.Date,
-			&total, &discount, &row.Tags,
-			&row.PaymentTermsName, &row.PaymentTermsDescription, &status, &signature, &row.SortValue,
+			&row.Job, &row.BillingEmail, &row.Date,
+			&total, &status, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan invoice report row: %w", err)
 		}
 		row.Total = model.Money(total)
-		row.Discount = model.Money(discount)
 		row.Status = model.InvoiceStatus(status)
-		row.SignatureStatus = model.SignatureStatus(signature)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -100,14 +97,13 @@ func summarizeInvoices(ctx context.Context, conn db.DBTX, f model.InvoiceFilter)
 	}
 
 	var (
-		s                               model.InvoiceSummary
-		total, discount, outstandingSum int64
+		s                     model.InvoiceSummary
+		total, outstandingSum int64
 	)
-	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &total, &discount, &outstandingSum); err != nil {
+	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &total, &outstandingSum); err != nil {
 		return model.InvoiceSummary{}, fmt.Errorf("query invoice summary: %w", err)
 	}
 	s.Total = model.Money(total)
-	s.Discount = model.Money(discount)
 	s.Outstanding = model.Money(outstandingSum)
 	return s, nil
 }
@@ -115,14 +111,4 @@ func summarizeInvoices(ctx context.Context, conn db.DBTX, f model.InvoiceFilter)
 // ServiceTypes lists the options for the Service filter.
 func (r *InvoiceRepository) ServiceTypes(ctx context.Context) ([]model.ServiceType, error) {
 	return lookup[model.ServiceType](ctx, r.conn, "service types", listServiceTypesSQL)
-}
-
-// Tags lists the options for the Invoice Tags filter.
-func (r *InvoiceRepository) Tags(ctx context.Context) ([]model.InvoiceTag, error) {
-	return lookup[model.InvoiceTag](ctx, r.conn, "invoice tags", listInvoiceTagsSQL)
-}
-
-// PaymentTerms lists the options for the Payment Terms filter.
-func (r *InvoiceRepository) PaymentTerms(ctx context.Context) ([]model.PaymentTerm, error) {
-	return lookup[model.PaymentTerm](ctx, r.conn, "payment terms", listPaymentTermsSQL)
 }

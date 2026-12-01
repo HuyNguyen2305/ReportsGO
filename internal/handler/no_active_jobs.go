@@ -91,7 +91,7 @@ func (h *NoActiveJobsHandler) list(c *gin.Context, grain model.NoActiveJobsGrain
 // Query parameters accepted by the list endpoints.
 var (
 	noActiveJobsSingleParams = []string{"q", "sort", "order", "limit", "cursor"}
-	noActiveJobsMultiParams  = []string{"status"}
+	noActiveJobsMultiParams  = []string{}
 )
 
 // parseNoActiveJobsQuery turns the raw query string into service params. See parseStrictQuery for what is rejected.
@@ -107,6 +107,5 @@ func parseNoActiveJobsQuery(rawQuery string) (service.ListNoActiveJobsParams, er
 		Order:  values.Get("order"),
 		Limit:  values.Get("limit"),
 		Cursor: values.Get("cursor"),
-		Status: flatten(values["status"]),
 	}, nil
 }

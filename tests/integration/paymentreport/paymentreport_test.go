@@ -35,7 +35,7 @@ func init() { gin.SetMode(gin.TestMode) }
 const (
 	allowedOrigin = "https://app.example.com"
 	listPath      = "/api/v1/reports/payments"
-	activeOctober = 15
+	activeOctober = 13
 )
 
 var october21 = time.Date(2026, 10, 21, 9, 30, 0, 0, time.UTC)
@@ -120,7 +120,7 @@ func TestDefaultRequest(t *testing.T) {
 	var wantTotal string
 	require.NoError(t, srv.pool.QueryRow(context.Background(), `
 		SELECT to_char(sum(amount), 'FM999999990.00') FROM payments
-		WHERE deleted_at IS NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&wantTotal))
+		WHERE deleted_at IS NULL AND invoice_id IS NOT NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&wantTotal))
 
 	resp := get(t, srv, listPath)
 	page := resp.list(t)
@@ -158,28 +158,6 @@ func TestPaymentFields(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
-
-func TestCreditPaymentsAreLabelledCredit(t *testing.T) {
-	srv := newServer(t)
-
-	var credits []dto.PaymentResponse
-	for _, p := range get(t, srv, listPath+"?sort=amount").list(t).Data {
-		if p.PaymentFor.Type == "credit" {
-			credits = append(credits, p)
-		}
-	}
-
-	require.Len(t, credits, 2)
-	for _, c := range credits {
-		require.Nil(t, c.PaymentFor.InvoiceID)
-		require.Equal(t, "Credit", c.PaymentFor.Label)
-	}
-	require.Equal(t, "100.00", credits[0].Amount)
-	require.Equal(t, "check", credits[0].Method.Type)
-	require.Nil(t, credits[0].Method.CardBrand)
-	require.Equal(t, "200.00", credits[1].Amount)
-	require.Equal(t, "3222", *credits[1].Method.CardLast4)
-}
 
 func TestNullableFieldsAreJSONNull(t *testing.T) {
 	srv := newServer(t)
@@ -290,18 +268,18 @@ func TestFilters(t *testing.T) {
 		query     string
 		wantCount int
 	}{
-		{"paid", "?status=paid", 12},
+		{"paid", "?status=paid", 10},
 		{"pending", "?status=pending", 1},
 		{"failed", "?status=failed", 1},
 		{"refunded", "?status=refunded", 1},
 		{"cash", "?method=cash", 1},
-		{"check", "?method=check", 6},
-		{"card", "?method=card", 7},
+		{"check", "?method=check", 5},
+		{"card", "?method=card", 6},
 		{"other", "?method=other", 1},
 		{"card and failed", "?method=card&status=failed", 1},
 		{"cash and failed", "?method=cash&status=failed", 0},
 		{"deleted tab", "?lifecycle=deleted", 1},
-		{"one day", "?from=2026-10-15&to=2026-10-15", 8},
+		{"one day", "?from=2026-10-15&to=2026-10-15", 6},
 		{"the last day is included", "?from=2026-10-21&to=2026-10-21", 1},
 		{"open start", "?to=2026-10-10", 3},
 		{"open end", "?from=2026-10-16", 2},
@@ -328,16 +306,16 @@ func TestFilters(t *testing.T) {
 func TestPageSizeAndHasMore(t *testing.T) {
 	srv := newServer(t)
 
-	page := get(t, srv, listPath+"?limit=15").list(t)
-	require.Len(t, page.Data, 15)
+	page := get(t, srv, listPath+"?limit=13").list(t)
+	require.Len(t, page.Data, 13)
 	require.False(t, page.Page.HasMore, "an exactly full last page has no successor")
 	require.Nil(t, page.Page.NextCursor)
 
-	page = get(t, srv, listPath+"?limit=14").list(t)
-	require.Len(t, page.Data, 14)
+	page = get(t, srv, listPath+"?limit=12").list(t)
+	require.Len(t, page.Data, 12)
 	require.True(t, page.Page.HasMore)
 	require.NotNil(t, page.Page.NextCursor)
-	require.EqualValues(t, 15, page.Summary.Count, "the count covers all pages")
+	require.EqualValues(t, 13, page.Summary.Count, "the count covers all pages")
 }
 
 func TestErrorContract(t *testing.T) {

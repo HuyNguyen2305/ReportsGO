@@ -30,7 +30,6 @@ func toInvoiceListResponse(res *service.ListInvoicesResult) dto.InvoiceListRespo
 		out.Summary = &dto.InvoiceSummaryResponse{
 			Count:       res.Summary.Count,
 			Total:       res.Summary.Total.String(),
-			Discount:    res.Summary.Discount.String(),
 			Outstanding: res.Summary.Outstanding.String(),
 		}
 	}
@@ -38,30 +37,16 @@ func toInvoiceListResponse(res *service.ListInvoicesResult) dto.InvoiceListRespo
 }
 
 func toInvoiceResponse(r model.InvoiceRow) dto.InvoiceResponse {
-	tags := r.Tags
-	if tags == nil {
-		tags = []string{} // always an array in JSON, never null
-	}
 	out := dto.InvoiceResponse{
-		ID:              r.ID,
-		InvoiceNumber:   r.InvoiceNumber,
-		AccountNumber:   r.AccountNumber,
-		Customer:        dto.CustomerRef{ID: r.CustomerID, Name: r.CustomerName},
-		Job:             r.Job,
-		Frequency:       r.FrequencyLabel,
-		BillingEmail:    r.BillingEmail,
-		Date:            r.Date.Format(dateLayout),
-		Total:           r.Total.String(),
-		Discount:        r.Discount.String(),
-		Tags:            tags,
-		Status:          string(r.Status),
-		SignatureStatus: string(r.SignatureStatus),
-	}
-	if r.PaymentTermsName != nil {
-		out.PaymentTerms = &dto.PaymentTermsRef{Name: *r.PaymentTermsName}
-		if r.PaymentTermsDescription != nil {
-			out.PaymentTerms.Description = *r.PaymentTermsDescription
-		}
+		ID:            r.ID,
+		InvoiceNumber: r.InvoiceNumber,
+		AccountNumber: r.AccountNumber,
+		Customer:      dto.CustomerRef{ID: r.CustomerID, Name: r.CustomerName},
+		Job:           r.Job,
+		BillingEmail:  r.BillingEmail,
+		Date:          r.Date.Format(dateLayout),
+		Total:         r.Total.String(),
+		Status:        string(r.Status),
 	}
 	return out
 }
@@ -76,24 +61,15 @@ func optionalDate(t time.Time) *string {
 
 func toInvoiceFiltersResponse(opts *service.InvoiceFilterOptions) dto.InvoiceFiltersResponse {
 	out := dto.InvoiceFiltersResponse{
-		ServiceTypes:      make([]dto.OptionResponse, len(opts.ServiceTypes)),
-		Tags:              make([]dto.OptionResponse, len(opts.Tags)),
-		PaymentTerms:      make([]dto.PaymentTermOption, len(opts.PaymentTerms)),
-		Statuses:          toStrings(model.InvoiceStatuses),
-		SignatureStatuses: toStrings(model.SignatureStatuses),
-		Lifecycles:        toStrings(model.Lifecycles),
-		SortKeys:          toStrings(model.InvoiceSortKeys),
-		DefaultSort:       dto.SortResponse{Key: string(model.SortDate), Order: "desc"},
-		Limits:            dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize},
+		ServiceTypes: make([]dto.OptionResponse, len(opts.ServiceTypes)),
+		Statuses:     toStrings(model.InvoiceStatuses),
+		Lifecycles:   toStrings(model.Lifecycles),
+		SortKeys:     toStrings(model.InvoiceSortKeys),
+		DefaultSort:  dto.SortResponse{Key: string(model.SortDate), Order: "desc"},
+		Limits:       dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize},
 	}
 	for i, s := range opts.ServiceTypes {
 		out.ServiceTypes[i] = dto.OptionResponse{ID: s.ID, Name: s.Name}
-	}
-	for i, t := range opts.Tags {
-		out.Tags[i] = dto.OptionResponse{ID: t.ID, Name: t.Name}
-	}
-	for i, p := range opts.PaymentTerms {
-		out.PaymentTerms[i] = dto.PaymentTermOption{ID: p.ID, Name: p.Name, Description: p.Description}
 	}
 	return out
 }

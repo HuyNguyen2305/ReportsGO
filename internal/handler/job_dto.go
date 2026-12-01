@@ -43,17 +43,12 @@ func toJobResponse(r model.JobRow) dto.JobResponse {
 		CreatedAt:    r.CreatedAt.UTC().Format(timestampLayout),
 		Status:       string(r.Status),
 	}
-	if r.SourceID != nil && r.Source != nil {
-		out.Source = &dto.OptionResponse{ID: *r.SourceID, Name: *r.Source}
-	}
 	return out
 }
 
 func toJobFiltersResponse(opts *service.JobFilterOptions) dto.JobFiltersResponse {
 	out := dto.JobFiltersResponse{
 		ServiceTypes: make([]dto.OptionResponse, len(opts.ServiceTypes)),
-		LeadSources:  make([]dto.OptionResponse, len(opts.LeadSources)),
-		Staff:        make([]dto.OptionResponse, len(opts.Staff)),
 		Statuses:     toStrings(model.JobStatuses),
 		SortKeys:     toStrings(model.JobSortKeys),
 		DefaultSort:  dto.SortResponse{Key: string(model.JobSortCreatedAt), Order: "desc"},
@@ -61,12 +56,6 @@ func toJobFiltersResponse(opts *service.JobFilterOptions) dto.JobFiltersResponse
 	}
 	for i, t := range opts.ServiceTypes {
 		out.ServiceTypes[i] = dto.OptionResponse{ID: t.ID, Name: t.Name}
-	}
-	for i, s := range opts.LeadSources {
-		out.LeadSources[i] = dto.OptionResponse{ID: s.ID, Name: s.Name}
-	}
-	for i, s := range opts.Staff {
-		out.Staff[i] = dto.OptionResponse{ID: s.ID, Name: s.Name}
 	}
 	return out
 }

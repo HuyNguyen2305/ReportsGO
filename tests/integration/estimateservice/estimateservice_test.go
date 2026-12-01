@@ -121,8 +121,6 @@ func TestFiltersAgreeWithTheSummary(t *testing.T) {
 	}{
 		{"accepted", service.ListEstimatesParams{Status: []string{"accepted"}}, 1, 15000},
 		{"accepted or declined", service.ListEstimatesParams{Status: []string{"Accepted", "declined"}}, 2, 22550},
-		{"signed", service.ListEstimatesParams{SignatureStatus: []string{"signed"}}, 1, 15000},
-		{"archived tab", service.ListEstimatesParams{Lifecycle: "archived"}, 1, 4000},
 		{"deleted tab", service.ListEstimatesParams{Lifecycle: "deleted"}, 1, 1000},
 		{"september is empty", service.ListEstimatesParams{From: "2026-09-01", To: "2026-09-30"}, 0, 0},
 		{"open start", service.ListEstimatesParams{To: "2026-10-08"}, 5, 17982},

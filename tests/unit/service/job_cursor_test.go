@@ -18,7 +18,6 @@ var jobSortValue = map[model.JobSortKey]string{
 	model.JobSortServiceType:   "bi-monthly",
 	model.JobSortPhone:         "(098) 765-4321",
 	model.JobSortAddress:       "miami beach boardwalk 2",
-	model.JobSortSource:        "google",
 	model.JobSortInvoiceValue:  "65.00",
 	model.JobSortCreatedAt:     "2026-10-22T08:15:30.123456Z",
 	model.JobSortStatus:        "completed",
@@ -43,14 +42,14 @@ func TestJobCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
 	}
 }
 
-func TestJobCursorAcceptsAnEmptySource(t *testing.T) {
-	sort := model.JobSort{Key: model.JobSortSource}
+func TestJobCursorAcceptsAnEmptyAddress(t *testing.T) {
+	sort := model.JobSort{Key: model.JobSortAddress}
 	raw := service.EncodeJobCursor(sort, model.JobRow{ID: 5, SortValue: ""})
 
 	got, err := service.DecodeJobCursor(raw, sort)
 
 	require.NoError(t, err)
-	require.Equal(t, "", got.SortValue, "jobs without a lead source sort as an empty name")
+	require.Equal(t, "", got.SortValue, "an empty value is accepted")
 }
 
 func TestJobCursorAcceptsAnEmptyPhone(t *testing.T) {
@@ -132,15 +131,4 @@ func TestJobCursorAcceptsBoundaryValues(t *testing.T) {
 			require.Equal(t, v, got.SortValue)
 		}
 	})
-}
-
-func TestJobCursorsDoNotCrossBetweenReports(t *testing.T) {
-	job := service.EncodeJobCursor(model.JobSort{Key: model.JobSortCreatedAt},
-		model.JobRow{ID: 3, SortValue: "2026-10-12T08:00:00.000000Z"})
-	_, err := service.DecodeDocumentCursor(job, model.DocumentSort{Key: model.DocumentSortCreatedAt})
-	require.NoError(t, err, "same key name and shape: a job cursor is interchangeable with a document one by design")
-
-	document := service.EncodeDocumentCursor(model.DocumentSort{Key: model.DocumentSortNumber}, model.DocumentRow{ID: 3, SortValue: "5979"})
-	_, err = service.DecodeJobCursor(document, model.JobSort{Key: model.JobSortAccountNumber})
-	require.Error(t, err)
 }

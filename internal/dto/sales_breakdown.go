@@ -41,9 +41,6 @@ type SalesBreakdownListResponse struct {
 type SalesBreakdownGroupsResponse struct {
 	Service []OptionResponse `json:"service"`
 	Item    []OptionResponse `json:"item"`
-	Staff   []OptionResponse `json:"staff"`
-	Source  []OptionResponse `json:"source"`
-	Tag     []OptionResponse `json:"tag"`
 }
 
 // SalesBreakdownFiltersResponse has everything the screens need to build their filter controls.

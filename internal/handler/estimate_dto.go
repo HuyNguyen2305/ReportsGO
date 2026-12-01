@@ -33,27 +33,24 @@ func toEstimateListResponse(res *service.ListEstimatesResult) dto.EstimateListRe
 
 func toEstimateResponse(r model.EstimateRow) dto.EstimateResponse {
 	return dto.EstimateResponse{
-		ID:              r.ID,
-		EstimateNumber:  r.EstimateNumber,
-		AccountNumber:   r.AccountNumber,
-		Customer:        dto.CustomerRef{ID: r.CustomerID, Name: r.CustomerName},
-		Phone:           r.Phone,
-		BillingEmail:    r.BillingEmail,
-		CreatedBy:       r.CreatedBy,
-		Date:            r.Date.Format(dateLayout),
-		Total:           r.Total.String(),
-		Status:          string(r.Status),
-		SignatureStatus: string(r.Signature),
+		ID:             r.ID,
+		EstimateNumber: r.EstimateNumber,
+		AccountNumber:  r.AccountNumber,
+		Customer:       dto.CustomerRef{ID: r.CustomerID, Name: r.CustomerName},
+		Phone:          r.Phone,
+		BillingEmail:   r.BillingEmail,
+		Date:           r.Date.Format(dateLayout),
+		Total:          r.Total.String(),
+		Status:         string(r.Status),
 	}
 }
 
 func toEstimateFiltersResponse() dto.EstimateFiltersResponse {
 	return dto.EstimateFiltersResponse{
-		Statuses:          toStrings(model.EstimateStatuses),
-		SignatureStatuses: toStrings(model.SignatureStatuses),
-		Lifecycles:        toStrings(model.Lifecycles),
-		SortKeys:          toStrings(model.EstimateSortKeys),
-		DefaultSort:       dto.SortResponse{Key: string(model.EstimateSortDate), Order: "desc"},
-		Limits:            dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize},
+		Statuses:    toStrings(model.EstimateStatuses),
+		Lifecycles:  toStrings(model.Lifecycles),
+		SortKeys:    toStrings(model.EstimateSortKeys),
+		DefaultSort: dto.SortResponse{Key: string(model.EstimateSortDate), Order: "desc"},
+		Limits:      dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize},
 	}
 }

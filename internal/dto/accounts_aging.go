@@ -1,30 +1,20 @@
 package dto
 
-// AgingCardResponse is a customer's default saved card. Expires is MM/YYYY.
-type AgingCardResponse struct {
-	Processor string `json:"processor"`
-	Last4     string `json:"last4"`
-	Expires   string `json:"expires"`
-}
-
 // AgingResponse is one line of the Accounts Aging report: a customer and service location with their open balance.
 // Money is a decimal string.
 type AgingResponse struct {
-	CustomerID   int64              `json:"customer_id"`
-	LocationID   *int64             `json:"location_id"`
-	Customer     string             `json:"customer"`
-	Location     *string            `json:"location"`
-	BillingEmail *string            `json:"billing_email"`
-	Phone        *string            `json:"phone"`
-	CreditCard   *AgingCardResponse `json:"credit_card"`
+	CustomerID   int64   `json:"customer_id"`
+	LocationID   *int64  `json:"location_id"`
+	Customer     string  `json:"customer"`
+	Location     *string `json:"location"`
+	BillingEmail *string `json:"billing_email"`
+	Phone        *string `json:"phone"`
 
 	D0to30  string `json:"d0_30"`
 	D31to60 string `json:"d31_60"`
 	D61to90 string `json:"d61_90"`
 	D90Plus string `json:"d90_plus"`
 	Total   string `json:"total"`
-	// AvailableCredit belongs to the customer and repeats on each of the customer's rows.
-	AvailableCredit string `json:"available_credit"`
 }
 
 // AgingListResponse is one page of the Accounts Aging report.
@@ -37,15 +27,14 @@ type AgingListResponse struct {
 	AsOf string `json:"as_of"`
 }
 
-// AgingSummaryResponse totals the filtered rows. AvailableCredit counts each customer once.
+// AgingSummaryResponse totals the filtered rows.
 type AgingSummaryResponse struct {
-	Count           int64  `json:"count"`
-	D0to30          string `json:"d0_30"`
-	D31to60         string `json:"d31_60"`
-	D61to90         string `json:"d61_90"`
-	D90Plus         string `json:"d90_plus"`
-	Total           string `json:"total"`
-	AvailableCredit string `json:"available_credit"`
+	Count   int64  `json:"count"`
+	D0to30  string `json:"d0_30"`
+	D31to60 string `json:"d31_60"`
+	D61to90 string `json:"d61_90"`
+	D90Plus string `json:"d90_plus"`
+	Total   string `json:"total"`
 }
 
 // AgingFiltersResponse has everything the report screen needs to build its filter controls.

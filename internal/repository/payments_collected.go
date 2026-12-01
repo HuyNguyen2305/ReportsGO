@@ -70,20 +70,19 @@ func listPaymentsCollected(ctx context.Context, conn db.DBTX, q model.PaymentCol
 	out := make([]model.PaymentCollectedRow, 0, q.Limit+1)
 	for rows.Next() {
 		var (
-			row                model.PaymentCollectedRow
-			method             string
-			amount, withoutTax int64
+			row    model.PaymentCollectedRow
+			method string
+			amount int64
 		)
 		if err := rows.Scan(
 			&row.ID, &row.CustomerID, &row.CustomerName, &row.InvoiceID, &row.InvoiceNumber,
 			&method, &row.CardBrand, &row.CardLast4, &row.ServiceState,
-			&row.StaffID, &row.StaffName, &row.Date, &amount, &withoutTax, &row.SortValue,
+			&row.Date, &amount, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan payments collected report row: %w", err)
 		}
 		row.Method = model.PaymentMethod(method)
 		row.Amount = model.Money(amount)
-		row.WithoutTax = model.Money(withoutTax)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -93,24 +92,15 @@ func listPaymentsCollected(ctx context.Context, conn db.DBTX, q model.PaymentCol
 }
 
 func summarizePaymentsCollected(ctx context.Context, conn db.DBTX, f model.PaymentCollectedFilter) (model.PaymentCollectedSummary, error) {
-	stmt, err := BuildPaymentsCollectedSummaryQuery(f)
-	if err != nil {
-		return model.PaymentCollectedSummary{}, err
-	}
+	stmt := BuildPaymentsCollectedSummaryQuery(f)
 
 	var (
-		s                  model.PaymentCollectedSummary
-		amount, withoutTax int64
+		s      model.PaymentCollectedSummary
+		amount int64
 	)
-	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &amount, &withoutTax); err != nil {
+	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &amount); err != nil {
 		return model.PaymentCollectedSummary{}, fmt.Errorf("query payments collected summary: %w", err)
 	}
 	s.Amount = model.Money(amount)
-	s.WithoutTax = model.Money(withoutTax)
 	return s, nil
-}
-
-// Staff lists the options for the Staff filter.
-func (r *PaymentsCollectedRepository) Staff(ctx context.Context) ([]model.StaffOption, error) {
-	return lookup[model.StaffOption](ctx, r.conn, "staff", listStaffSQL)
 }

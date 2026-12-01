@@ -70,7 +70,7 @@ func (h *ServiceLookupHandler) Filters(c *gin.Context) {
 // Query parameters accepted by the list endpoint.
 var (
 	serviceLookupSingleParams = []string{"tab", "from", "to", "q", "sort", "order", "limit", "cursor"}
-	serviceLookupMultiParams  = []string{"status", "service_type", "assigned_to", "tag"}
+	serviceLookupMultiParams  = []string{"status", "service_type"}
 )
 
 // parseServiceLookupQuery turns the raw query string into service params. See parseStrictQuery for what is
@@ -92,7 +92,5 @@ func parseServiceLookupQuery(rawQuery string) (service.ListServiceLookupParams, 
 		Cursor:      values.Get("cursor"),
 		Status:      flatten(values["status"]),
 		ServiceType: flatten(values["service_type"]),
-		AssignedTo:  flatten(values["assigned_to"]),
-		Tag:         flatten(values["tag"]),
 	}, nil
 }

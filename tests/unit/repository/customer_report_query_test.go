@@ -22,7 +22,6 @@ func fullCustomerFilter() model.CustomerFilter {
 	return model.CustomerFilter{
 		CreatedFrom:   time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 		CreatedBefore: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-		LeadSourceIDs: []int64{2, 3},
 		Search:        "ada",
 	}
 }
@@ -32,7 +31,6 @@ func TestBuildCustomerListQueryDefault(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Contains(t, stmt.SQL, "FROM customers c")
-	require.Contains(t, stmt.SQL, "LEFT JOIN lead_sources ls ON ls.id = c.lead_source_id")
 	require.Contains(t, stmt.SQL, "LEFT JOIN LATERAL (")
 	require.Contains(t, stmt.SQL, "SELECT p.number FROM customer_phones p WHERE p.customer_id = c.id ORDER BY p.id LIMIT 1")
 	require.Contains(t, stmt.SQL, "FROM service_locations l WHERE l.customer_id = c.id ORDER BY l.id LIMIT 1",
@@ -57,7 +55,6 @@ func TestBuildCustomerListQueryEverySortKeyAndDirection(t *testing.T) {
 		model.CustomerSortEmail:         {"lower(coalesce(c.email, ''))", "text"},
 		model.CustomerSortPhone:         {"coalesce(ph.number, '')", "text"},
 		model.CustomerSortAddress:       {"lower(coalesce(addr.address_line1, ''))", "text"},
-		model.CustomerSortSource:        {"lower(coalesce(ls.name, ''))", "text"},
 		model.CustomerSortCreatedAt:     {"c.created_at", "timestamptz"},
 	}
 	require.Len(t, wantExpr, len(model.CustomerSortKeys), "every key must be covered by this test")
@@ -114,7 +111,6 @@ func TestBuildCustomerListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 	require.Equal(t, []any{
 		time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-		[]int64{2, 3},
 		"%ada%",
 		"2026-10-12T08:00:00.000000Z",
 		int64(9),
@@ -124,13 +120,12 @@ func TestBuildCustomerListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 	for _, want := range []string{
 		"c.created_at >= $1::timestamptz",
 		"c.created_at < $2::timestamptz",
-		"c.lead_source_id = ANY($3::bigint[])",
-		"c.display_name ILIKE $4",
-		"c.account_number ILIKE $4",
-		"c.email ILIKE $4",
-		"ph.number ILIKE $4",
-		"(($5::text)::timestamptz, $6::bigint)",
-		"LIMIT $7",
+		"c.display_name ILIKE $3",
+		"c.account_number ILIKE $3",
+		"c.email ILIKE $3",
+		"ph.number ILIKE $3",
+		"(($4::text)::timestamptz, $5::bigint)",
+		"LIMIT $6",
 	} {
 		require.Contains(t, stmt.SQL, want)
 	}

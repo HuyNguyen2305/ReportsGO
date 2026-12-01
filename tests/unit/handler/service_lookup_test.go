@@ -59,19 +59,17 @@ func TestServiceLookupListResponseJSONContract(t *testing.T) {
 				ID: 98, CustomerID: 12, CustomerName: "Wayne Enterprises", Phone: strPtr("555-0100"),
 				ServiceTypeID: 3, ServiceType: "Bi-Monthly Service", ScheduledAt: &scheduled,
 				Address:      model.LookupAddress{Line1: "12 Elm St", City: "Austin", State: "TX", Zip: "78701", County: "Travis County"},
-				InvoiceValue: 6500, WithoutTax: 6000, Status: model.JobConfirmed,
-				AssignedToID: int64Ptr(2), AssignedTo: strPtr("thon nguyen"),
-				Tags: []model.JobTag{{ID: 1, Name: "VIP"}, {ID: 4, Name: "Follow Up"}},
+				InvoiceValue: 6500, Status: model.JobConfirmed,
 			},
 			{
 				ID: 99, CustomerID: 13, CustomerName: "Bukayo Saka", ServiceTypeID: 3, ServiceType: "Bi-Monthly Service",
-				InvoiceValue: 0, WithoutTax: 0, Status: model.JobUnconfirmed,
+				InvoiceValue: 0, Status: model.JobUnconfirmed,
 			},
 		},
 		Limit: 50, HasMore: true, NextCursor: "opaque-cursor",
 		Summary: &model.ServiceLookupSummary{
-			Count: 120, InvoiceValue: 780000, WithoutTax: 720000,
-			Tabs: model.ServiceLookupTabCounts{Active: 120, WorkPool: 8, Deleted: 3},
+			Count: 120, InvoiceValue: 780000,
+			Tabs: model.ServiceLookupTabCounts{Active: 120, Deleted: 3},
 		},
 		From: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
@@ -84,18 +82,15 @@ func TestServiceLookupListResponseJSONContract(t *testing.T) {
 			{"id": 98, "customer": {"id": 12, "name": "Wayne Enterprises"}, "phone": "555-0100",
 			 "service_type": {"id": 3, "name": "Bi-Monthly Service"}, "scheduled_at": "2026-10-15T08:00:00.000000Z",
 			 "address": {"line1": "12 Elm St", "line2": "", "city": "Austin", "state": "TX", "zip": "78701", "county": "Travis County"},
-			 "invoice_value": "65.00", "without_tax": "60.00", "status": "confirmed",
-			 "assigned_to": {"id": 2, "name": "thon nguyen"},
-			 "tags": [{"id": 1, "name": "VIP"}, {"id": 4, "name": "Follow Up"}]},
+			 "invoice_value": "65.00", "status": "confirmed"},
 			{"id": 99, "customer": {"id": 13, "name": "Bukayo Saka"}, "phone": null,
 			 "service_type": {"id": 3, "name": "Bi-Monthly Service"}, "scheduled_at": null,
 			 "address": {"line1": "", "line2": "", "city": "", "state": "", "zip": "", "county": ""},
-			 "invoice_value": "0.00", "without_tax": "0.00", "status": "unconfirmed",
-			 "assigned_to": null, "tags": []}
+			 "invoice_value": "0.00", "status": "unconfirmed"}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
-		"summary": {"count": 120, "invoice_value": "7800.00", "without_tax": "7200.00",
-			"tabs": {"active": 120, "work_pool": 8, "deleted": 3}},
+		"summary": {"count": 120, "invoice_value": "7800.00",
+			"tabs": {"active": 120, "deleted": 3}},
 		"range": {"from": "2026-10-01", "to": null}
 	}`, rec.Body.String())
 }
@@ -121,15 +116,15 @@ func TestServiceLookupListQueryParsing(t *testing.T) {
 		want  service.ListServiceLookupParams
 	}{
 		{"no query", "", service.ListServiceLookupParams{}},
-		{"every single-value parameter", "?tab=work_pool&from=2026-10-01&to=2026-10-31&q=elm&sort=city&order=desc&limit=25&cursor=abc",
-			service.ListServiceLookupParams{Tab: "work_pool", From: "2026-10-01", To: "2026-10-31", Search: "elm",
+		{"every single-value parameter", "?tab=deleted&from=2026-10-01&to=2026-10-31&q=elm&sort=city&order=desc&limit=25&cursor=abc",
+			service.ListServiceLookupParams{Tab: "deleted", From: "2026-10-01", To: "2026-10-31", Search: "elm",
 				Sort: "city", Order: "desc", Limit: "25", Cursor: "abc"}},
 		{"repeated key", "?status=confirmed&status=completed", service.ListServiceLookupParams{Status: []string{"confirmed", "completed"}}},
 		{"comma separated", "?status=confirmed,completed", service.ListServiceLookupParams{Status: []string{"confirmed", "completed"}}},
-		{"ids repeated and comma separated", "?service_type=1,2&service_type=3&assigned_to=4&tag=5,6",
-			service.ListServiceLookupParams{ServiceType: []string{"1", "2", "3"}, AssignedTo: []string{"4"}, Tag: []string{"5", "6"}}},
+		{"ids repeated and comma separated", "?service_type=1,2&service_type=3",
+			service.ListServiceLookupParams{ServiceType: []string{"1", "2", "3"}}},
 		{"whitespace and blanks are dropped", "?status=%20confirmed%20,,completed,&status=", service.ListServiceLookupParams{Status: []string{"confirmed", "completed"}}},
-		{"only blanks leaves the lists empty", "?status=&tag=,&assigned_to=", service.ListServiceLookupParams{}},
+		{"only blanks leaves the lists empty", "?status=&service_type=,", service.ListServiceLookupParams{}},
 		{"empty single values stay empty strings", "?tab=&from=&limit=", service.ListServiceLookupParams{}},
 		{"sql text is just text", "?q=%27%3B+DROP+TABLE+jobs%3B--", service.ListServiceLookupParams{Search: "'; DROP TABLE jobs;--"}},
 	}
@@ -260,20 +255,16 @@ func TestServiceLookupFiltersResponseJSONContract(t *testing.T) {
 	svc := handlermocks.NewMockServiceLookupService(t)
 	svc.EXPECT().FilterOptions(mock.Anything).Return(&service.ServiceLookupFilterOptions{
 		ServiceTypes: []model.ServiceType{{ID: 2, Name: "Bi-Monthly Service"}},
-		Staff:        []model.StaffOption{{ID: 1, Name: "Thọ Nguyễn Quang"}},
-		Tags:         []model.JobTag{{ID: 4, Name: "Follow Up"}},
 	}, nil).Once()
 
 	rec := do(serviceLookupEngine(svc), http.MethodGet, serviceLookupPath+"/filters", "")
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{
-		"tabs": ["active", "work_pool", "deleted"],
+		"tabs": ["active", "deleted"],
 		"statuses": ["unconfirmed", "confirmed", "completed", "cancelled"],
 		"service_types": [{"id": 2, "name": "Bi-Monthly Service"}],
-		"staff": [{"id": 1, "name": "Thọ Nguyễn Quang"}],
-		"tags": [{"id": 4, "name": "Follow Up"}],
-		"sort_keys": ["customer", "service_type", "scheduled_at", "address", "city", "zip", "county", "invoice_value", "without_tax", "status", "assigned_to"],
+		"sort_keys": ["customer", "service_type", "scheduled_at", "address", "city", "zip", "county", "invoice_value", "status"],
 		"default_sort": {"key": "scheduled_at", "order": "asc"},
 		"limits": {"default": 50, "max": 200}
 	}`, rec.Body.String())
@@ -285,7 +276,7 @@ func TestServiceLookupFiltersWithNothingIsEmptyLists(t *testing.T) {
 
 	rec := do(serviceLookupEngine(svc), http.MethodGet, serviceLookupPath+"/filters", "")
 
-	for _, list := range []string{"service_types", "staff", "tags"} {
+	for _, list := range []string{"service_types"} {
 		require.Contains(t, rec.Body.String(), `"`+list+`":[]`)
 	}
 }

@@ -10,8 +10,6 @@ import (
 // ListNoActiveJobsParams are the request values as received, all strings, so that every problem can be reported as
 // a field-level validation error. Field names in errors are the query parameter names.
 type ListNoActiveJobsParams struct {
-	Status []string // status: customer status
-
 	Search string // q
 	Sort   string // sort
 	Order  string // order: asc | desc
@@ -25,7 +23,6 @@ func parseNoActiveJobsParams(grain model.NoActiveJobsGrain, p ListNoActiveJobsPa
 	var v validator
 	filter := model.NoActiveJobsFilter{}
 
-	filter.Statuses = parseEnums(&v, "status", p.Status, model.CustomerStatuses)
 	filter.Search = v.search(p.Search)
 
 	key, desc := parseSort(&v, p.Sort, p.Order, model.NoActiveJobsSortKeysFor(grain), model.NoActiveJobsSortCustomer)

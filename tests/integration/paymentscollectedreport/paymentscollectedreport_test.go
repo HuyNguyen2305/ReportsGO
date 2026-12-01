@@ -84,7 +84,7 @@ func TestListReturnsTheFirstPageWithItsSummary(t *testing.T) {
 	require.Len(t, out.Data, 2)
 	require.True(t, out.Page.HasMore)
 	require.NotNil(t, out.Page.NextCursor)
-	require.Equal(t, &dto.PaymentCollectedSummaryResponse{Count: 10, Amount: "811.06", WithoutTax: "693.28"}, out.Summary)
+	require.Equal(t, &dto.PaymentCollectedSummaryResponse{Count: 10, Amount: "811.06"}, out.Summary)
 	require.Equal(t, dto.DateRangeResponse{From: ptr("2026-10-01"), To: ptr("2026-10-31")}, out.Range)
 
 	first := out.Data[0]
@@ -93,44 +93,25 @@ func TestListReturnsTheFirstPageWithItsSummary(t *testing.T) {
 	require.NotNil(t, first.PaymentFor.InvoiceID)
 	require.Equal(t, "check", first.Method.Type)
 	require.Equal(t, "FL", *first.ServiceState)
-	require.NotNil(t, first.Staff)
 	require.Equal(t, "2026-10-21", first.Date)
 	require.Equal(t, "30.00", first.Amount)
-	require.Equal(t, "27.12", first.WithoutTax)
 }
 
-func TestListShowsCardPaymentsWithoutStaff(t *testing.T) {
+func TestListShowsCardPayments(t *testing.T) {
 	srv := newServer(t)
 
 	out := list(t, srv, "?method=card&q=85004")
 
 	require.Len(t, out.Data, 1)
-	require.Nil(t, out.Data[0].Staff)
 	require.Equal(t, "card", out.Data[0].Method.Type)
 	require.Equal(t, "3222", *out.Data[0].Method.CardLast4)
-	require.Equal(t, "108.63", out.Data[0].WithoutTax)
-}
-
-func TestListCreditsView(t *testing.T) {
-	srv := newServer(t)
-
-	out := list(t, srv, "?payment_for=credits&sort=amount&order=desc")
-
-	require.Len(t, out.Data, 2)
-	require.Equal(t, "credit", out.Data[0].PaymentFor.Type)
-	require.Nil(t, out.Data[0].PaymentFor.InvoiceID)
-	require.Equal(t, "Credit", out.Data[0].PaymentFor.Label)
-	require.Equal(t, "200.00", out.Data[0].Amount)
-	require.Equal(t, "200.00", out.Data[0].WithoutTax)
-	require.Nil(t, out.Data[0].ServiceState)
-	require.Equal(t, &dto.PaymentCollectedSummaryResponse{Count: 2, Amount: "300.00", WithoutTax: "300.00"}, out.Summary)
 }
 
 func TestListFollowsTheCursorToTheEndWithoutRepeats(t *testing.T) {
 	srv := newServer(t)
 
 	seen := map[int64]bool{}
-	target := "?limit=3&sort=staff"
+	target := "?limit=3&sort=customer"
 	var summaries int
 	for pages := 0; pages < 10; pages++ {
 		out := list(t, srv, target)
@@ -145,7 +126,7 @@ func TestListFollowsTheCursorToTheEndWithoutRepeats(t *testing.T) {
 			require.Nil(t, out.Page.NextCursor)
 			break
 		}
-		target = "?limit=3&sort=staff&cursor=" + url.QueryEscape(*out.Page.NextCursor)
+		target = "?limit=3&sort=customer&cursor=" + url.QueryEscape(*out.Page.NextCursor)
 	}
 
 	require.Len(t, seen, 10)
@@ -186,12 +167,10 @@ func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 		wantField  string
 	}{
 		{"unknown method", "?method=wire", http.StatusUnprocessableEntity, "method"},
-		{"unknown payment_for", "?payment_for=all", http.StatusUnprocessableEntity, "payment_for"},
 		{"unsupported parameter", "?status=paid", http.StatusUnprocessableEntity, "status"},
 		{"limit out of range", "?limit=500", http.StatusUnprocessableEntity, "limit"},
 		{"bad date", "?from=yesterday", http.StatusUnprocessableEntity, "from"},
 		{"bad sort", "?sort=status", http.StatusUnprocessableEntity, "sort"},
-		{"bad staff id", "?staff_id=abc", http.StatusUnprocessableEntity, "staff_id"},
 		{"garbage cursor", "?cursor=zzz", http.StatusUnprocessableEntity, "cursor"},
 	}
 	for _, tt := range tests {
@@ -213,7 +192,7 @@ func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 	})
 }
 
-func TestFiltersEndpointListsTheStaffFromTheDatabase(t *testing.T) {
+func TestFiltersEndpointListsTheOptions(t *testing.T) {
 	srv := newServer(t)
 
 	resp, body := get(t, srv, listPath+"/filters")
@@ -222,18 +201,11 @@ func TestFiltersEndpointListsTheStaffFromTheDatabase(t *testing.T) {
 	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 	var out dto.PaymentCollectedFiltersResponse
 	require.NoError(t, json.Unmarshal(body, &out))
-	require.Equal(t, []string{"invoices", "credits"}, out.PaymentFor)
 	require.Equal(t, []string{"cash", "check", "card", "other"}, out.Methods)
-	require.Equal(t, []string{"payment_for", "customer", "method", "service_state", "staff", "date", "amount", "without_tax"}, out.SortKeys)
+	require.Equal(t, []string{"payment_for", "customer", "method", "service_state", "date", "amount"}, out.SortKeys)
 	require.Equal(t, dto.SortResponse{Key: "date", Order: "desc"}, out.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: 50, Max: 200}, out.Limits)
 
-	names := make([]string, len(out.Staff))
-	for i, s := range out.Staff {
-		require.Positive(t, s.ID)
-		names[i] = s.Name
-	}
-	require.ElementsMatch(t, []string{"Thọ Nguyễn Quang", "thon nguyen"}, names)
 }
 
 func TestOnlyGetIsAllowed(t *testing.T) {

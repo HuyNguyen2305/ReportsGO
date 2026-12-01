@@ -32,7 +32,6 @@ func toNoActiveJobsCustomersResponse(res *service.ListNoActiveJobsResult) dto.No
 	for i, r := range res.Items {
 		out.Data[i] = dto.NoActiveJobsCustomerResponse{
 			ID:            r.ID,
-			Status:        string(r.Status),
 			AccountNumber: r.AccountNumber,
 			Customer:      r.CustomerName,
 			Phone:         r.Phone,
@@ -49,7 +48,6 @@ func toNoActiveJobsLocationsResponse(res *service.ListNoActiveJobsResult) dto.No
 		row := dto.NoActiveJobsLocationResponse{
 			ID:            r.ID,
 			CustomerID:    r.CustomerID,
-			Status:        string(r.Status),
 			AccountNumber: r.AccountNumber,
 			Customer:      r.CustomerName,
 			Phone:         r.Phone,
@@ -65,7 +63,6 @@ func toNoActiveJobsLocationsResponse(res *service.ListNoActiveJobsResult) dto.No
 
 func noActiveJobsFiltersResponse(grain model.NoActiveJobsGrain) dto.NoActiveJobsFiltersResponse {
 	return dto.NoActiveJobsFiltersResponse{
-		Statuses:    toStrings(model.CustomerStatuses),
 		SortKeys:    toStrings(model.NoActiveJobsSortKeysFor(grain)),
 		DefaultSort: dto.SortResponse{Key: string(model.NoActiveJobsSortCustomer), Order: "asc"},
 		Limits:      dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize},

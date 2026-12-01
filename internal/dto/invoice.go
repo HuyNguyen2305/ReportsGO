@@ -5,32 +5,21 @@ package dto
 
 // InvoiceResponse is one line of the Invoices report.
 type InvoiceResponse struct {
-	ID              int64            `json:"id"`
-	InvoiceNumber   string           `json:"invoice_number"`
-	AccountNumber   string           `json:"account_number"`
-	Customer        CustomerRef      `json:"customer"`
-	Job             *string          `json:"job"`
-	Frequency       string           `json:"frequency"`
-	BillingEmail    *string          `json:"billing_email"`
-	Date            string           `json:"date"`
-	Total           string           `json:"total"`
-	Discount        string           `json:"discount"`
-	Tags            []string         `json:"tags"`
-	PaymentTerms    *PaymentTermsRef `json:"payment_terms"`
-	Status          string           `json:"status"`
-	SignatureStatus string           `json:"signature_status"`
+	ID            int64       `json:"id"`
+	InvoiceNumber string      `json:"invoice_number"`
+	AccountNumber string      `json:"account_number"`
+	Customer      CustomerRef `json:"customer"`
+	Job           *string     `json:"job"`
+	BillingEmail  *string     `json:"billing_email"`
+	Date          string      `json:"date"`
+	Total         string      `json:"total"`
+	Status        string      `json:"status"`
 }
 
 // CustomerRef identifies the customer an invoice belongs to.
 type CustomerRef struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-}
-
-// PaymentTermsRef is the payment terms attached to an invoice.
-type PaymentTermsRef struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
 }
 
 // InvoiceListResponse is one page of the Invoices report.
@@ -60,34 +49,23 @@ type DateRangeResponse struct {
 type InvoiceSummaryResponse struct {
 	Count       int64  `json:"count"`
 	Total       string `json:"total"`
-	Discount    string `json:"discount"`
 	Outstanding string `json:"outstanding"`
 }
 
 // InvoiceFiltersResponse has everything the report screen needs to build its filter controls.
 type InvoiceFiltersResponse struct {
-	ServiceTypes      []OptionResponse    `json:"service_types"`
-	Tags              []OptionResponse    `json:"tags"`
-	PaymentTerms      []PaymentTermOption `json:"payment_terms"`
-	Statuses          []string            `json:"statuses"`
-	SignatureStatuses []string            `json:"signature_statuses"`
-	Lifecycles        []string            `json:"lifecycles"`
-	SortKeys          []string            `json:"sort_keys"`
-	DefaultSort       SortResponse        `json:"default_sort"`
-	Limits            PageLimitsResponse  `json:"limits"`
+	ServiceTypes []OptionResponse   `json:"service_types"`
+	Statuses     []string           `json:"statuses"`
+	Lifecycles   []string           `json:"lifecycles"`
+	SortKeys     []string           `json:"sort_keys"`
+	DefaultSort  SortResponse       `json:"default_sort"`
+	Limits       PageLimitsResponse `json:"limits"`
 }
 
 // OptionResponse is an id and display name.
 type OptionResponse struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-}
-
-// PaymentTermOption is a payment terms choice.
-type PaymentTermOption struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
 }
 
 // SortResponse is a sort key and direction.

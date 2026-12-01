@@ -14,17 +14,14 @@ import (
 
 // realisticSortValue is what the repository's sort_value column looks like for each key.
 var realisticSortValue = map[model.InvoiceSortKey]string{
-	model.SortAccountNumber:   "63706",
-	model.SortInvoiceNumber:   "85009",
-	model.SortCustomer:        "william saliba",
-	model.SortJob:             "blank service 123 (s1 s2)",
-	model.SortBillingEmail:    "williamsaliba@yopmail.com",
-	model.SortDate:            "2026-10-12",
-	model.SortTotal:           "148.56",
-	model.SortDiscount:        "1.23",
-	model.SortStatus:          "paid",
-	model.SortSignatureStatus: "draft",
-	model.SortPaymentTerms:    "net 30 terms",
+	model.SortAccountNumber: "63706",
+	model.SortInvoiceNumber: "85009",
+	model.SortCustomer:      "william saliba",
+	model.SortJob:           "blank service 123 (s1 s2)",
+	model.SortBillingEmail:  "williamsaliba@yopmail.com",
+	model.SortDate:          "2026-10-12",
+	model.SortTotal:         "148.56",
+	model.SortStatus:        "paid",
 }
 
 func encode(payload string) string { return base64.RawURLEncoding.EncodeToString([]byte(payload)) }
@@ -66,8 +63,8 @@ func TestCursorEncodingIsDeterministicAndURLSafe(t *testing.T) {
 }
 
 func TestCursorAcceptsEmptyTextValues(t *testing.T) {
-	// NULL job, billing email and payment terms sort as an empty string, so their cursors carry "".
-	for _, key := range []model.InvoiceSortKey{model.SortJob, model.SortBillingEmail, model.SortPaymentTerms} {
+	// NULL job and billing email sort as an empty string, so their cursors carry "".
+	for _, key := range []model.InvoiceSortKey{model.SortJob, model.SortBillingEmail} {
 		t.Run(string(key), func(t *testing.T) {
 			sort := model.InvoiceSort{Key: key}
 			raw := service.EncodeInvoiceCursor(sort, model.InvoiceRow{ID: 5, SortValue: ""})
@@ -150,7 +147,7 @@ func TestCursorAcceptsBoundaryValues(t *testing.T) {
 
 	t.Run("negative and zero amounts", func(t *testing.T) {
 		for _, v := range []string{"0.00", "-5.00", "0", "99999999999.99"} {
-			sort := model.InvoiceSort{Key: model.SortDiscount, Desc: true}
+			sort := model.InvoiceSort{Key: model.SortTotal, Desc: true}
 			raw := service.EncodeInvoiceCursor(sort, model.InvoiceRow{ID: 1, SortValue: v})
 			_, err := service.DecodeInvoiceCursor(raw, sort)
 			require.NoError(t, err, "value %q", v)

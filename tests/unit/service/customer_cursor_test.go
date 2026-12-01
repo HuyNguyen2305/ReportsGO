@@ -18,7 +18,6 @@ var customerSortValue = map[model.CustomerSortKey]string{
 	model.CustomerSortEmail:         "ada@example.com",
 	model.CustomerSortPhone:         "555-0101",
 	model.CustomerSortAddress:       "12 alaba street",
-	model.CustomerSortSource:        "google",
 	model.CustomerSortCreatedAt:     "2026-10-22T08:15:30.123456Z",
 }
 
@@ -42,7 +41,7 @@ func TestCustomerCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
 }
 
 func TestCustomerCursorAcceptsEmptyValues(t *testing.T) {
-	for _, key := range []model.CustomerSortKey{model.CustomerSortEmail, model.CustomerSortPhone, model.CustomerSortSource} {
+	for _, key := range []model.CustomerSortKey{model.CustomerSortEmail, model.CustomerSortPhone} {
 		sort := model.CustomerSort{Key: key}
 		raw := service.EncodeCustomerCursor(sort, model.CustomerRow{ID: 5, SortValue: ""})
 

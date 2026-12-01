@@ -114,14 +114,12 @@ func TestCustomerListDateRange(t *testing.T) {
 
 func TestCustomerListNormalizesFilters(t *testing.T) {
 	q, _ := runCustomers(t, service.ListCustomersParams{
-		LeadSourceIDs: []string{"3", " 1 ", "", "3"},
-		Search:        "  Lovelace  ",
-		Sort:          " Email ",
-		Order:         "ASC",
-		Limit:         " 25 ",
+		Search: "  Lovelace  ",
+		Sort:   " Email ",
+		Order:  "ASC",
+		Limit:  " 25 ",
 	}, nil)
 
-	require.Equal(t, []int64{3, 1}, q.Filter.LeadSourceIDs, "trimmed, de-duplicated, blanks dropped")
 	require.Equal(t, "Lovelace", q.Filter.Search, "trimmed, case kept")
 	require.Equal(t, model.CustomerSort{Key: model.CustomerSortEmail}, q.Sort)
 	require.Equal(t, 25, q.Limit)
@@ -137,7 +135,7 @@ func TestCustomerListSortDefaults(t *testing.T) {
 		{"only order asc", "", "asc", model.CustomerSort{Key: model.CustomerSortCreatedAt}},
 		{"only order desc", "", "desc", model.CustomerSort{Key: model.CustomerSortCreatedAt, Desc: true}},
 		{"only a key: ascending", "phone", "", model.CustomerSort{Key: model.CustomerSortPhone}},
-		{"key and order", "source", "desc", model.CustomerSort{Key: model.CustomerSortSource, Desc: true}},
+		{"key and order", "email", "desc", model.CustomerSort{Key: model.CustomerSortEmail, Desc: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -184,13 +182,6 @@ func TestCustomerListRejectsInvalidInputPerField(t *testing.T) {
 		{"to not a date", service.ListCustomersParams{To: "soon"}, "to", "YYYY-MM-DD"},
 		{"to before from", service.ListCustomersParams{From: "2026-10-10", To: "2026-10-09"}, "to", "must not be before from"},
 
-		{"lead source id not a number", service.ListCustomersParams{LeadSourceIDs: []string{"abc"}}, "lead_source_id", "positive whole numbers"},
-		{"lead source id zero", service.ListCustomersParams{LeadSourceIDs: []string{"0"}}, "lead_source_id", "positive whole numbers"},
-		{"lead source id negative", service.ListCustomersParams{LeadSourceIDs: []string{"-1"}}, "lead_source_id", "positive whole numbers"},
-		{"lead source id overflows", service.ListCustomersParams{LeadSourceIDs: []string{"99999999999999999999"}}, "lead_source_id", "positive whole numbers"},
-		{"one bad id among good", service.ListCustomersParams{LeadSourceIDs: []string{"1", "x"}}, "lead_source_id", "positive whole numbers"},
-		{"too many ids", service.ListCustomersParams{LeadSourceIDs: manyIDs}, "lead_source_id", "at most 100 values"},
-
 		{"search with NUL", service.ListCustomersParams{Search: "abc\x00def"}, "q", "NUL"},
 		{"search invalid UTF-8", service.ListCustomersParams{Search: "abc\xff"}, "q", "UTF-8"},
 		{"search too long", service.ListCustomersParams{Search: strings.Repeat("a", 101)}, "q", "at most 100 characters"},
@@ -229,11 +220,11 @@ func TestCustomerErrorMessagesListOnlyTheCustomerChoices(t *testing.T) {
 
 func TestCustomerListReportsEveryProblemTogether(t *testing.T) {
 	got := rejectsCustomer(t, service.ListCustomersParams{
-		From: "x", To: "y", LeadSourceIDs: []string{"r"},
+		From: "x", To: "y",
 		Search: strings.Repeat("a", 101), Sort: "discount", Order: "up", Limit: "0",
 	})
 
-	require.ElementsMatch(t, []string{"from", "to", "lead_source_id", "q", "sort", "order", "limit"}, keys(got))
+	require.ElementsMatch(t, []string{"from", "to", "q", "sort", "order", "limit"}, keys(got))
 }
 
 func TestCustomerListChecksTheCursorAgainstTheRequestedSort(t *testing.T) {

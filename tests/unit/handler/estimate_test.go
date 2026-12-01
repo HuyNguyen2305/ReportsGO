@@ -61,14 +61,14 @@ func TestEstimateListResponseJSONContract(t *testing.T) {
 		Items: []model.EstimateRow{
 			{
 				ID: 7, EstimateNumber: "123183", AccountNumber: "63714", CustomerID: 5, CustomerName: "#F Last Name",
-				Phone: strPtr("012222222"), BillingEmail: strPtr("d@cm.co"), CreatedBy: strPtr("Thọ Nguyễn Quang"),
+				Phone: strPtr("012222222"), BillingEmail: strPtr("d@cm.co"),
 				Date: time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC), Total: 2440,
-				Status: model.EstimateAccepted, Signature: model.SignatureSigned,
+				Status: model.EstimateAccepted,
 			},
 			{
 				ID: 8, EstimateNumber: "EN1", AccountNumber: "63716", CustomerID: 6, CustomerName: "# D",
 				Date: time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), Total: -500,
-				Status: model.EstimateDraft, Signature: model.SignatureDraft,
+				Status: model.EstimateDraft,
 			},
 		},
 		Limit:      50,
@@ -86,14 +86,14 @@ func TestEstimateListResponseJSONContract(t *testing.T) {
 			{
 				"id": 7, "estimate_number": "123183", "account_number": "63714",
 				"customer": {"id": 5, "name": "#F Last Name"},
-				"phone": "012222222", "billing_email": "d@cm.co", "created_by": "Thọ Nguyễn Quang",
-				"date": "2026-10-19", "total": "24.40", "status": "accepted", "signature_status": "signed"
+				"phone": "012222222", "billing_email": "d@cm.co",
+				"date": "2026-10-19", "total": "24.40", "status": "accepted"
 			},
 			{
 				"id": 8, "estimate_number": "EN1", "account_number": "63716",
 				"customer": {"id": 6, "name": "# D"},
-				"phone": null, "billing_email": null, "created_by": null,
-				"date": "2026-10-10", "total": "-5.00", "status": "draft", "signature_status": "draft"
+				"phone": null, "billing_email": null,
+				"date": "2026-10-10", "total": "-5.00", "status": "draft"
 			}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
@@ -126,16 +126,14 @@ func TestEstimateListQueryParsing(t *testing.T) {
 		want  service.ListEstimatesParams
 	}{
 		{"no query", "", service.ListEstimatesParams{}},
-		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&lifecycle=archived&q=saliba&sort=phone&order=desc&limit=25&cursor=abc",
-			service.ListEstimatesParams{From: "2026-10-01", To: "2026-10-31", Lifecycle: "archived", Search: "saliba",
+		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&lifecycle=deleted&q=saliba&sort=phone&order=desc&limit=25&cursor=abc",
+			service.ListEstimatesParams{From: "2026-10-01", To: "2026-10-31", Lifecycle: "deleted", Search: "saliba",
 				Sort: "phone", Order: "desc", Limit: "25", Cursor: "abc"}},
 		{"repeated key", "?status=accepted&status=sent", service.ListEstimatesParams{Status: []string{"accepted", "sent"}}},
 		{"comma separated", "?status=accepted,sent", service.ListEstimatesParams{Status: []string{"accepted", "sent"}}},
 		{"repeated and comma separated mixed", "?status=accepted,sent&status=declined", service.ListEstimatesParams{Status: []string{"accepted", "sent", "declined"}}},
 		{"whitespace and blanks are dropped", "?status=%20accepted%20,,sent,&status=", service.ListEstimatesParams{Status: []string{"accepted", "sent"}}},
-		{"only blanks leaves the list empty", "?status=&signature_status=,", service.ListEstimatesParams{}},
-		{"both multi-value parameters", "?status=draft&signature_status=signed,pending",
-			service.ListEstimatesParams{Status: []string{"draft"}, SignatureStatus: []string{"signed", "pending"}}},
+		{"only blanks leaves the list empty", "?status=&status=,", service.ListEstimatesParams{}},
 		{"empty single values stay empty strings", "?from=&limit=", service.ListEstimatesParams{}},
 
 		{"percent-encoded at sign", "?q=d%40cm.co", service.ListEstimatesParams{Search: "d@cm.co"}},
@@ -166,8 +164,6 @@ func TestEstimateListRejectsUnsupportedAndDuplicatedParameters(t *testing.T) {
 		{"names are case-sensitive", "?Status=draft", unsupported("Status")},
 		{"cache buster", "?_=1699999999", unsupported("_")},
 		{"invoice-only service_id", "?service_id=1", unsupported("service_id")},
-		{"invoice-only tag_id", "?tag_id=1", unsupported("tag_id")},
-		{"invoice-only payment_term_id", "?payment_term_id=1", unsupported("payment_term_id")},
 		{"single-value parameter twice", "?limit=1&limit=2", []dto.ErrorDetail{{Field: "limit", Message: "must be given only once"}}},
 		{"q twice", "?q=a&q=b", []dto.ErrorDetail{{Field: "q", Message: "must be given only once"}}},
 		{"problems are listed in a stable order", "?zzz=1&aaa=2&limit=1&limit=2", []dto.ErrorDetail{
@@ -301,10 +297,9 @@ func TestEstimateFiltersResponseJSONContract(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, `{
 		"statuses": ["draft", "sent", "accepted", "declined"],
-		"signature_statuses": ["draft", "pending", "signed", "declined"],
-		"lifecycles": ["active", "archived", "deleted"],
+		"lifecycles": ["active", "deleted"],
 		"sort_keys": ["account_number", "estimate_number", "customer", "phone", "billing_email",
-		              "created_by", "date", "total", "status", "signature_status"],
+		              "date", "total", "status"],
 		"default_sort": {"key": "date", "order": "desc"},
 		"limits": {"default": 50, "max": 200}
 	}`, rec.Body.String())

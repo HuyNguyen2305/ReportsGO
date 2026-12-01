@@ -28,8 +28,8 @@ func newService(t *testing.T, withNulls bool) *service.InvoiceService {
 	pool := testdb.SeededPool(t)
 	if withNulls {
 		_, err := pool.Exec(context.Background(), `
-			INSERT INTO billing_documents (document_number, customer_id, document_date, total, discount, status)
-			SELECT 'N' || g, c.id, '2026-10-10', 10 * g, g, 'draft'
+			INSERT INTO billing_documents (document_number, customer_id, document_date, total, status)
+			SELECT 'N' || g, c.id, '2026-10-10', 10 * g, 'draft'
 			FROM generate_series(1, 3) g
 			JOIN customers c ON c.account_number = '63716'`)
 		require.NoError(t, err)
@@ -67,7 +67,7 @@ func TestDefaultRequestReturnsTheCurrentMonthWithASummary(t *testing.T) {
 
 	require.NotNil(t, res.Summary)
 	require.EqualValues(t, 21, res.Summary.Count)
-	require.Equal(t, "214.00", res.Summary.Outstanding.String())
+	require.Equal(t, "264.00", res.Summary.Outstanding.String())
 
 	for i := 1; i < len(res.Items); i++ {
 		require.False(t, res.Items[i].Date.After(res.Items[i-1].Date), "newest first by default")
@@ -210,10 +210,9 @@ func TestFilteredRequestsSummarizeExactlyTheirRows(t *testing.T) {
 		wantOutstanding string
 	}{
 		{"sent invoices", service.ListInvoicesParams{Status: []string{"sent"}, Sort: "invoice_number"},
-			[]string{"85031", "85032", "85033"}, "214.00"},
+			[]string{"85031", "85032", "85033"}, "264.00"},
 		{"paid invoices owe nothing", service.ListInvoicesParams{Status: []string{"paid"}, Search: "saliba", Sort: "invoice_number"},
 			[]string{"84975", "84979", "84985", "85000"}, "0.00"},
-		{"archived tab", service.ListInvoicesParams{Lifecycle: "archived"}, []string{"85034"}, "0.00"},
 		{"deleted tab", service.ListInvoicesParams{Lifecycle: "deleted"}, []string{"85035"}, "0.00"},
 		{"search is literal", service.ListInvoicesParams{Search: "%"}, nil, "0.00"},
 		{"sql text is just text", service.ListInvoicesParams{Search: "'; DROP TABLE invoices; --"}, nil, "0.00"},
@@ -253,19 +252,8 @@ func TestFilterOptionsComeFromTheDatabase(t *testing.T) {
 	svc := newService(t, false)
 
 	opts, err := svc.FilterOptions(context.Background())
-
 	require.NoError(t, err)
 	require.Len(t, opts.ServiceTypes, 5)
-	require.Len(t, opts.Tags, 3)
-	require.Len(t, opts.PaymentTerms, 2)
-	require.Equal(t, "Due on receipt", opts.PaymentTerms[0].Name)
-
-	// Those ids are usable as filters.
-	res, err := svc.List(context.Background(), service.ListInvoicesParams{
-		TagIDs: []string{fmt.Sprint(opts.Tags[0].ID)}, Sort: "invoice_number",
-	})
-	require.NoError(t, err)
-	require.Equal(t, []string{"85005", "85028", "85030"}, numbers(res.Items), "tag a")
 }
 
 func TestStorageErrorsAreNotValidationErrors(t *testing.T) {
