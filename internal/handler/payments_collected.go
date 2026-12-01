@@ -15,7 +15,6 @@ import (
 // satisfies it.
 type PaymentsCollectedService interface {
 	List(ctx context.Context, p service.ListPaymentsCollectedParams) (*service.ListPaymentsCollectedResult, error)
-	FilterOptions(ctx context.Context) (*service.PaymentsCollectedFilterOptions, error)
 }
 
 // PaymentsCollectedHandler serves the Payments Collected report. It is a RouteRegistrar, mounted under
@@ -61,18 +60,13 @@ func (h *PaymentsCollectedHandler) List(c *gin.Context) {
 
 // Filters serves the data behind the report's filter controls.
 func (h *PaymentsCollectedHandler) Filters(c *gin.Context) {
-	opts, err := h.svc.FilterOptions(c.Request.Context())
-	if err != nil {
-		RespondError(c, h.logger, err)
-		return
-	}
-	c.JSON(http.StatusOK, toPaymentsCollectedFiltersResponse(opts))
+	c.JSON(http.StatusOK, toPaymentsCollectedFiltersResponse())
 }
 
 // Query parameters accepted by the list endpoint.
 var (
-	paymentsCollectedSingleParams = []string{"from", "to", "payment_for", "q", "sort", "order", "limit", "cursor"}
-	paymentsCollectedMultiParams  = []string{"method", "customer_id", "staff_id"}
+	paymentsCollectedSingleParams = []string{"from", "to", "q", "sort", "order", "limit", "cursor"}
+	paymentsCollectedMultiParams  = []string{"method", "customer_id"}
 )
 
 // parsePaymentsCollectedQuery turns the raw query string into service params. See parseStrictQuery for what is
@@ -86,7 +80,6 @@ func parsePaymentsCollectedQuery(rawQuery string) (service.ListPaymentsCollected
 	return service.ListPaymentsCollectedParams{
 		From:        values.Get("from"),
 		To:          values.Get("to"),
-		PaymentFor:  values.Get("payment_for"),
 		Search:      values.Get("q"),
 		Sort:        values.Get("sort"),
 		Order:       values.Get("order"),
@@ -94,6 +87,5 @@ func parsePaymentsCollectedQuery(rawQuery string) (service.ListPaymentsCollected
 		Cursor:      values.Get("cursor"),
 		Method:      flatten(values["method"]),
 		CustomerIDs: flatten(values["customer_id"]),
-		StaffIDs:    flatten(values["staff_id"]),
 	}, nil
 }

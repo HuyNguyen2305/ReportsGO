@@ -110,23 +110,11 @@ func TestFiltersAgreeWithTheCount(t *testing.T) {
 	svc := newService(t)
 	ctx := context.Background()
 
-	opts, err := svc.FilterOptions(ctx)
-	require.NoError(t, err)
-	sourceID := map[string]string{}
-	for _, s := range opts.LeadSources {
-		sourceID[s.Name] = fmt.Sprint(s.ID)
-	}
-	require.Contains(t, sourceID, "Google")
-	require.Contains(t, sourceID, "Facebook")
-
 	tests := []struct {
 		name      string
 		params    service.ListCustomersParams
 		wantCount int
 	}{
-		{"one source", service.ListCustomersParams{LeadSourceIDs: []string{sourceID["Facebook"]}}, 3},
-		{"google in october", service.ListCustomersParams{LeadSourceIDs: []string{sourceID["Google"]}}, 1},
-		{"two sources", service.ListCustomersParams{LeadSourceIDs: []string{sourceID["Referral"], sourceID["Google"]}}, 2},
 		{"september", service.ListCustomersParams{From: "2026-09-01", To: "2026-09-30"}, 4},
 		{"september 30 only", service.ListCustomersParams{From: "2026-09-30", To: "2026-09-30"}, 1},
 		{"november 1 only", service.ListCustomersParams{From: "2026-11-01", To: "2026-11-01"}, 2},
@@ -167,24 +155,11 @@ func TestTheLastDayIsIncludedToTheMicrosecond(t *testing.T) {
 	require.True(t, ends, "the last microsecond of the day is in")
 }
 
-func TestFilterOptionsListTheSeededLeadSources(t *testing.T) {
-	svc := newService(t)
-
-	opts, err := svc.FilterOptions(context.Background())
-
-	require.NoError(t, err)
-	require.Len(t, opts.LeadSources, 3)
-	for _, s := range opts.LeadSources {
-		require.NotZero(t, s.ID)
-		require.NotEmpty(t, s.Name)
-	}
-}
-
 func TestInvalidInputIsReportedPerFieldWithoutHittingTheData(t *testing.T) {
 	svc := newService(t)
 
 	_, err := svc.List(context.Background(), service.ListCustomersParams{
-		LeadSourceIDs: []string{"x"}, Sort: "discount", Limit: "0", Cursor: "garbage!",
+		Sort: "discount", Limit: "0", Cursor: "garbage!",
 	})
 
 	require.ErrorIs(t, err, model.ErrInvalidInput)
@@ -194,7 +169,7 @@ func TestInvalidInputIsReportedPerFieldWithoutHittingTheData(t *testing.T) {
 	for _, f := range in.Fields {
 		got = append(got, f.Field)
 	}
-	require.ElementsMatch(t, []string{"lead_source_id", "sort", "limit"}, got, "the cursor is not judged against an invalid sort")
+	require.ElementsMatch(t, []string{"sort", "limit"}, got, "the cursor is not judged against an invalid sort")
 }
 
 func TestCursorsAreBoundToTheirSortKeyAndDirection(t *testing.T) {
@@ -223,8 +198,6 @@ func TestListHonorsContextCancellation(t *testing.T) {
 	_, err := svc.List(ctx, service.ListCustomersParams{})
 	require.ErrorIs(t, err, context.Canceled)
 
-	_, err = svc.FilterOptions(ctx)
-	require.ErrorIs(t, err, context.Canceled)
 }
 
 // The day boundaries of the created range follow the clock's time zone (APP_TIMEZONE in the app), not UTC.

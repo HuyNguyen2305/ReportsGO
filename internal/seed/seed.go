@@ -14,13 +14,8 @@ import (
 
 // Tables lists every data table the seed populates, in report order.
 var Tables = []string{
-	"users", "lead_sources", "service_types", "payment_terms", "invoice_tags", "document_types",
-	"customers", "customer_phones", "service_locations", "jobs",
-	"billing_documents", "invoice_tag_links", "recurring_invoices",
-	"documents", "credits", "payments",
-	"tax_rates", "invoice_tax_lines", "items", "invoice_items",
-	"customer_payment_methods", "credit_applications", "job_tags", "job_tag_links",
-	"materials", "job_materials", "system_emails", "devices", "job_device_checks",
+	"service_types", "customers", "customer_phones", "service_locations", "jobs",
+	"billing_documents", "recurring_invoices", "payments", "items", "invoice_items",
 }
 
 const runTimeout = 60 * time.Second

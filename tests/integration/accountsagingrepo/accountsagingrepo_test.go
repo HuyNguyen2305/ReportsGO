@@ -66,13 +66,13 @@ func (e env) customerID(t *testing.T, account string) int64 {
 }
 
 // addInvoice inserts an invoice without a job, so it falls under its customer with no location.
-func (e env) addInvoice(t *testing.T, number, account string, date time.Time, total float64, status string, archived, deleted bool) {
+func (e env) addInvoice(t *testing.T, number, account string, date time.Time, total float64, status string, deleted bool) {
 	t.Helper()
 	_, err := e.pool.Exec(context.Background(), `INSERT INTO billing_documents
-		(parent_type, document_number, customer_id, document_date, total, status, archived_at, deleted_at)
+		(parent_type, document_number, customer_id, document_date, total, status, deleted_at)
 		SELECT 'invoice', $1, c.id, $3::date, $4, $5::billing_status,
-		       CASE WHEN $6 THEN now() END, CASE WHEN $7 THEN now() END
-		FROM customers c WHERE c.account_number = $2`, number, account, date, total, status, archived, deleted)
+		       CASE WHEN $6 THEN now() END
+		FROM customers c WHERE c.account_number = $2`, number, account, date, total, status, deleted)
 	require.NoError(t, err)
 }
 
@@ -81,7 +81,7 @@ func (e env) addInvoice(t *testing.T, number, account string, date time.Time, to
 func (e env) addAgedInvoices(t *testing.T) {
 	t.Helper()
 	for i, age := range []int{30, 31, 60, 61, 90, 91} {
-		e.addInvoice(t, fmt.Sprintf("9%d", i), "5001", oct21.AddDate(0, 0, -age), float64(10*(i+1)), "sent", false, false)
+		e.addInvoice(t, fmt.Sprintf("9%d", i), "5001", oct21.AddDate(0, 0, -age), float64(10*(i+1)), "sent", false)
 	}
 }
 
@@ -95,38 +95,31 @@ func TestPageCurrentSeedBalances(t *testing.T) {
 	first, second := page.Rows[0], page.Rows[1]
 	require.Equal(t, model.Money(7000), first.D0to30)
 	require.Equal(t, model.Money(7000), first.Total)
-	require.Equal(t, model.Money(30000), first.AvailableCredit, "100.00 + 200.00, none applied yet")
-	require.NotNil(t, first.Card)
-	require.Equal(t, model.AgingCard{Processor: "stripe", Last4: "3222", ExpMonth: 12, ExpYear: 2032}, *first.Card, "the default card")
 	require.NotNil(t, first.LocationID)
 	require.NotNil(t, first.Location)
 	require.Contains(t, *first.Location, "Miami")
 	require.Equal(t, model.Money(9900), second.D0to30)
-	require.Nil(t, second.Card)
-	require.Equal(t, model.Money(0), second.AvailableCredit)
 
 	require.NotNil(t, page.Summary)
-	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900, AvailableCredit: 30000}, *page.Summary)
+	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900}, *page.Summary)
 }
 
-func TestPagePointInTimeReplaysPaymentsAndCredits(t *testing.T) {
+func TestPagePointInTimeReplaysPayments(t *testing.T) {
 	e := newEnv(t)
 
-	t.Run("before the part payment and the credit applications", func(t *testing.T) {
+	t.Run("before the part payment", func(t *testing.T) {
 		page := e.page(t, model.AgingFilter{AsOf: oct20})
 
 		require.Equal(t, model.Money(10000), page.Rows[0].Total, "85032 is still in full")
-		require.Equal(t, model.Money(30000), page.Rows[0].AvailableCredit)
 	})
 
-	t.Run("after both credit applications, 40 days later", func(t *testing.T) {
+	t.Run("40 days later", func(t *testing.T) {
 		page := e.page(t, model.AgingFilter{AsOf: nov30})
 
 		require.Equal(t, []string{"AAA1 ccc1", "Bukayo Saka", "William Saliba"}, names(page.Rows))
-		require.Equal(t, model.Money(2000), page.Rows[0].D31to60, "100.00 less 30.00 paid and 50.00 of credit")
-		require.Equal(t, model.Money(25000), page.Rows[0].AvailableCredit, "300.00 less 50.00 applied")
+		require.Equal(t, model.Money(7000), page.Rows[0].D31to60, "100.00 less 30.00 paid")
 		require.Equal(t, model.Money(0), page.Rows[0].D0to30)
-		require.Equal(t, model.AgingSummary{Count: 3, D31to60: 21400, Total: 21400, AvailableCredit: 25000}, *page.Summary)
+		require.Equal(t, model.AgingSummary{Count: 3, D31to60: 26400, Total: 26400}, *page.Summary)
 	})
 }
 
@@ -134,12 +127,11 @@ func TestPageBucketEdgesAndExcludedInvoices(t *testing.T) {
 	e := newEnv(t)
 	e.addAgedInvoices(t)
 	// none of these is a receivable
-	e.addInvoice(t, "9100", "5001", oct21.AddDate(0, 0, -100), 500, "draft", false, false)
-	e.addInvoice(t, "9101", "5001", oct21.AddDate(0, 0, -100), 500, "void", false, false)
-	e.addInvoice(t, "9102", "5001", oct21.AddDate(0, 0, -100), 500, "sent", true, false)
-	e.addInvoice(t, "9103", "5001", oct21.AddDate(0, 0, -100), 500, "sent", false, true)
-	e.addInvoice(t, "9104", "5001", oct21.AddDate(0, 0, 1), 500, "sent", false, false) // dated after as_of
-	e.addInvoice(t, "9105", "5001", oct21.AddDate(0, 0, -100), 500, "paid", false, false)
+	e.addInvoice(t, "9100", "5001", oct21.AddDate(0, 0, -100), 500, "draft", false)
+	e.addInvoice(t, "9101", "5001", oct21.AddDate(0, 0, -100), 500, "void", false)
+	e.addInvoice(t, "9103", "5001", oct21.AddDate(0, 0, -100), 500, "sent", true)
+	e.addInvoice(t, "9104", "5001", oct21.AddDate(0, 0, 1), 500, "sent", false) // dated after as_of
+	e.addInvoice(t, "9105", "5001", oct21.AddDate(0, 0, -100), 500, "paid", false)
 	_, err := e.pool.Exec(context.Background(), `INSERT INTO payments (customer_id, invoice_id, method_type, amount, payment_date)
 		SELECT customer_id, id, 'cash', 500, '2026-10-01' FROM billing_documents WHERE document_number = '9105'`)
 	require.NoError(t, err)
@@ -165,8 +157,8 @@ func TestPageBucketEdgesAndExcludedInvoices(t *testing.T) {
 
 func TestPageDaysFilterKeepsRowsWithOlderBalances(t *testing.T) {
 	e := newEnv(t)
-	e.addAgedInvoices(t)                                                                 // 5001: balances in every bucket
-	e.addInvoice(t, "9200", "63714", oct21.AddDate(0, 0, -90), 15, "sent", false, false) // 63714: exactly 90 days old
+	e.addAgedInvoices(t)                                                          // 5001: balances in every bucket
+	e.addInvoice(t, "9200", "63714", oct21.AddDate(0, 0, -90), 15, "sent", false) // 63714: exactly 90 days old
 
 	tests := []struct {
 		days int
@@ -239,7 +231,7 @@ func TestPageServiceTypeEmailAndSearchFilters(t *testing.T) {
 	})
 }
 
-func TestPageAGivenCustomerWithTwoLocationsHasTwoRowsButCreditCountsOnce(t *testing.T) {
+func TestPageAGivenCustomerWithTwoLocationsHasTwoRows(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 
@@ -264,9 +256,6 @@ func TestPageAGivenCustomerWithTwoLocationsHasTwoRowsButCreditCountsOnce(t *test
 	}
 	require.Len(t, mine, 2)
 	require.NotEqual(t, mine[0].ID, mine[1].ID, "each customer and location is its own row")
-	require.Equal(t, model.Money(30000), mine[0].AvailableCredit)
-	require.Equal(t, model.Money(30000), mine[1].AvailableCredit, "the customer's credit repeats on each of its rows")
-	require.Equal(t, model.Money(30000), page.Summary.AvailableCredit, "but the summary counts it once")
 	require.Equal(t, int64(3), page.Summary.Count)
 	require.Equal(t, model.Money(7000+4000+9900), page.Summary.Total)
 }
@@ -285,17 +274,12 @@ func TestPageSummaryAlwaysEqualsTheSumOfTheRows(t *testing.T) {
 		page := e.page(t, f)
 
 		var s model.AgingSummary
-		credit := map[int64]model.Money{}
 		for _, r := range page.Rows {
 			s.D0to30 += r.D0to30
 			s.D31to60 += r.D31to60
 			s.D61to90 += r.D61to90
 			s.D90Plus += r.D90Plus
 			s.Total += r.Total
-			credit[r.CustomerID] = r.AvailableCredit
-		}
-		for _, c := range credit {
-			s.AvailableCredit += c
 		}
 		s.Count = int64(len(page.Rows))
 		require.Equal(t, s, *page.Summary, "%+v", f)
@@ -305,8 +289,8 @@ func TestPageSummaryAlwaysEqualsTheSumOfTheRows(t *testing.T) {
 func TestPageKeysetPagingReproducesTheUnpagedOrderForEverySort(t *testing.T) {
 	e := newEnv(t)
 	e.addAgedInvoices(t)
-	e.addInvoice(t, "9400", "63714", oct21.AddDate(0, 0, -45), 70, "sent", false, false)
-	e.addInvoice(t, "9401", "63733", oct21.AddDate(0, 0, -5), 70, "sent", false, false) // ties with 9400 on total
+	e.addInvoice(t, "9400", "63714", oct21.AddDate(0, 0, -45), 70, "sent", false)
+	e.addInvoice(t, "9401", "63733", oct21.AddDate(0, 0, -5), 70, "sent", false) // ties with 9400 on total
 
 	f := model.AgingFilter{AsOf: oct21}
 	for _, key := range model.AgingSortKeys {
@@ -391,87 +375,11 @@ func TestServiceTypes(t *testing.T) {
 	require.NotEmpty(t, types)
 }
 
-// addCredit inserts a credit of amount for the customer, dated oct21, with one payment of that amount in the given
-// state (deleted when deleted is set). An empty paymentStatus adds no payment at all. It returns the credit id.
-func (e env) addCredit(t *testing.T, account string, amount float64, paymentStatus string, deleted bool) int64 {
-	t.Helper()
-	ctx := context.Background()
-	var id int64
-	require.NoError(t, e.pool.QueryRow(ctx, `INSERT INTO credits (customer_id, amount, method_type, credit_date)
-		SELECT c.id, $2, 'cash', $3::date FROM customers c WHERE c.account_number = $1 RETURNING id`,
-		account, amount, oct21).Scan(&id))
-	if paymentStatus != "" {
-		_, err := e.pool.Exec(ctx, `INSERT INTO payments (customer_id, credit_id, method_type, amount, payment_date, status, deleted_at)
-			SELECT c.id, $2, 'cash', $3, $4::date, $5::payment_status, CASE WHEN $6 THEN now() END
-			FROM customers c WHERE c.account_number = $1`, account, id, amount, oct21, paymentStatus, deleted)
-		require.NoError(t, err)
-	}
-	return id
-}
-
-// applyCredit uses amount of the credit against the invoice number, on oct21.
-func (e env) applyCredit(t *testing.T, creditID int64, number string, amount float64) {
-	t.Helper()
-	_, err := e.pool.Exec(context.Background(), `INSERT INTO credit_applications (credit_id, invoice_id, amount, applied_on)
-		SELECT $1, i.id, $3, $4::date FROM billing_documents i
-		WHERE i.parent_type = 'invoice' AND i.document_number = $2`, creditID, number, amount, oct21)
-	require.NoError(t, err)
-}
-
-func TestPageOnlyCreditsWithAPaidPaymentAreAvailableAndPayInvoices(t *testing.T) {
-	tests := []struct {
-		name          string
-		paymentStatus string
-		deleted       bool
-		wantBalance   model.Money
-		wantCredit    model.Money
-	}{
-		{"a paid payment", "paid", false, 6000, 0},
-		{"a pending payment", "pending", false, 10000, 0},
-		{"a failed payment", "failed", false, 10000, 0},
-		{"a refunded payment", "refunded", false, 10000, 0},
-		{"a deleted payment", "paid", true, 10000, 0},
-		{"no payment at all", "", false, 10000, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := newEnv(t)
-			e.addInvoice(t, "9100", "5001", oct21, 100, "sent", false, false)
-			credit := e.addCredit(t, "5001", 40, tt.paymentStatus, tt.deleted)
-			e.applyCredit(t, credit, "9100", 40)
-
-			page := e.page(t, model.AgingFilter{AsOf: oct21, Search: "William Saliba"})
-
-			var got *model.AgingRow
-			for i := range page.Rows {
-				if page.Rows[i].CustomerID == e.customerID(t, "5001") {
-					got = &page.Rows[i]
-				}
-			}
-			require.NotNil(t, got)
-			require.Equal(t, tt.wantBalance, got.Total)
-			require.Equal(t, tt.wantCredit, got.AvailableCredit, "the 40.00 credit is fully applied when valid, and unusable otherwise")
-		})
-	}
-
-	t.Run("an unused paid credit is available", func(t *testing.T) {
-		e := newEnv(t)
-		e.addInvoice(t, "9101", "5001", oct21, 100, "sent", false, false)
-		e.addCredit(t, "5001", 40, "paid", false)
-		e.addCredit(t, "5001", 25, "refunded", false)
-
-		page := e.page(t, model.AgingFilter{AsOf: oct21, Search: "William Saliba"})
-
-		require.Len(t, page.Rows, 1)
-		require.Equal(t, model.Money(4000), page.Rows[0].AvailableCredit, "the refunded 25.00 credit does not count")
-	})
-}
-
 func TestPageInvoiceMarkedPaidHasNoBalanceTodayButIsReplayedForAnEarlierDay(t *testing.T) {
 	e := newEnv(t)
 	oct1 := day(2026, 10, 1)
-	e.addInvoice(t, "9200", "5001", oct1, 100, "paid", false, false) // marked paid, with no payment rows
-	e.addInvoice(t, "9201", "5001", oct1, 40, "sent", false, false)
+	e.addInvoice(t, "9200", "5001", oct1, 100, "paid", false) // marked paid, with no payment rows
+	e.addInvoice(t, "9201", "5001", oct1, 40, "sent", false)
 	saliba := func(f model.AgingFilter) model.Money {
 		for _, r := range e.page(t, f).Rows {
 			if r.CustomerName == "William Saliba" {

@@ -5,7 +5,7 @@ JSON and carries `Cache-Control: no-store` and an `X-Request-ID` header. Dates a
 decimal string with two places (`"148.56"`), never a JSON number.
 
 The report lists what customers still owe: the unpaid balance of their invoices, split by how old the invoices are,
-with the customer's default saved card and available credit. One row is one **customer and service location**.
+One row is one **customer and service location**.
 
 | Endpoint | Purpose |
 |---|---|
@@ -29,7 +29,7 @@ as-of date, not a date range.
 | `service_type` | multi | Service type ids. Only invoices whose job is of one of these types count, so the buckets cover only those invoices. | all |
 | `email` | text | Case-insensitive substring of the invoice billing email. Only matching invoices count. | none |
 | `q` | text | Case-insensitive substring of the customer name, account number, service address or city. LIKE wildcards are matched literally. | none |
-| `sort` | key | `customer`, `total`, `d0_30`, `d31_60`, `d61_90`, `d90_plus`, `available_credit` | `customer` |
+| `sort` | key | `customer`, `total`, `d0_30`, `d31_60`, `d61_90`, `d90_plus` | `customer` |
 | `order` | `asc` \| `desc` | Sort direction. With neither `sort` nor `order`: customer name A to Z. With `sort` but no `order`: ascending. Ties break by row key in the same direction. | see left |
 | `limit` | int | Page size, 1 to 200 | 50 |
 | `cursor` | text | The `next_cursor` of the previous page, valid only with the same `sort` and `order` | first page |
@@ -41,17 +41,15 @@ as-of date, not a date range.
 
 | Rule | Detail |
 |---|---|
-| Invoices | Invoices that are **sent** or **paid**, not archived or deleted, dated on or before `as_of`. Drafts, voids and estimates are not receivables. |
-| Balance | The invoice total, less its paid, non-deleted payments dated on or before `as_of`, less the credit applied to it on or before `as_of`. Only balances above zero are listed. A paid invoice therefore shows up for an earlier `as_of` if it was not yet paid then. |
-| Paid status | For today's view (no `as_of`, or `as_of` = today) an invoice whose status is **paid** has no balance, whatever its payment rows add up to; this matches [Total Sales](total-sales.md). For an earlier `as_of` the balance is replayed from the payment and credit dates, so Point in Time still shows invoices that were unpaid then. |
+| Invoices | Invoices that are **sent** or **paid**, not deleted, dated on or before `as_of`. Drafts, voids and estimates are not receivables. |
+| Balance | The invoice total, less its paid, non-deleted payments dated on or before `as_of`. Only balances above zero are listed. A paid invoice therefore shows up for an earlier `as_of` if it was not yet paid then. |
+| Paid status | For today's view (no `as_of`, or `as_of` = today) an invoice whose status is **paid** has no balance, whatever its payment rows add up to; this matches [Total Sales](total-sales.md). For an earlier `as_of` the balance is replayed from the payment dates, so Point in Time still shows invoices that were unpaid then. |
 | Age | `as_of` minus the **invoice date**, in days. There is no due date. |
 | Buckets | `d0_30` is 0 to 30 days old, `d31_60` 31 to 60, `d61_90` 61 to 90, `d90_plus` 91 or more. Every balance falls in exactly one bucket, so the four add up to `total`. |
 | Rows | One per customer and service location of the invoice's job. An invoice whose job has no location, or that has no job, falls under its customer with `location_id` and `location` set to `null`. |
-| Available credit | Per customer, not per location: the customer's credits dated on or before `as_of`, less the credit applications dated on or before `as_of`, never below zero. It repeats on each of the customer's rows. |
-| Valid credits | Only a credit with at least one **paid, not deleted** payment counts, both as available credit and as an application against an invoice. A credit whose payments are all pending, failed, refunded or deleted (or that has none) is ignored. Like an invoice's status, this is the credit's state **now**, also when `as_of` is an earlier day: a credit refunded since then is gone from the earlier days too. |
 
-The status of an invoice is its current status, also for a Point in Time view. Payments and credit applications are
-replayed by their dates, but an invoice that was voided, archived or deleted since then is gone from the earlier
+The status of an invoice is its current status, also for a Point in Time view. Payments are
+replayed by their dates, but an invoice that was voided or deleted since then is gone from the earlier
 days too.
 
 ### Response
@@ -66,19 +64,17 @@ days too.
       "location": "Miami Beach Boardwalk 2, Miami",
       "billing_email": "ap@example.com",
       "phone": "555-0100",
-      "credit_card": { "processor": "stripe", "last4": "3222", "expires": "12/2032" },
       "d0_30": "70.00",
       "d31_60": "0.00",
       "d61_90": "0.00",
       "d90_plus": "0.00",
-      "total": "70.00",
-      "available_credit": "300.00"
+      "total": "70.00"
     }
   ],
   "page": { "limit": 50, "has_more": false, "next_cursor": null },
   "summary": {
     "count": 1, "d0_30": "70.00", "d31_60": "0.00", "d61_90": "0.00", "d90_plus": "0.00",
-    "total": "70.00", "available_credit": "300.00"
+    "total": "70.00"
   },
   "as_of": "2026-10-21"
 }
@@ -86,9 +82,8 @@ days too.
 
 - `billing_email` is the billing email of the row's most recent invoice that has one, or `null`. `phone` is the
   customer's first phone, or `null`.
-- `credit_card` is the customer's default saved card (`stripe` or `square`; `expires` is `MM/YYYY`), or `null`.
 - `summary` covers the **whole filtered set**, not just the page. It is present on the first page (no `cursor`) and
-  `null` on later pages. Its available credit counts each customer once, however many rows the customer has. Rows and
+  `null` on later pages. Rows and
   summary are read in one database snapshot.
 - `as_of` is the day actually applied, so a client can show the defaulted today.
 - `data` is always an array, never `null`.
@@ -144,7 +139,7 @@ Everything needed to build the filter controls.
 {
   "days": [30, 60, 90],
   "service_types": [{ "id": 2, "name": "Bi-Monthly Service" }],
-  "sort_keys": ["customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus", "available_credit"],
+  "sort_keys": ["customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus"],
   "default_sort": { "key": "customer", "order": "asc" },
   "limits": { "default": 50, "max": 200 }
 }

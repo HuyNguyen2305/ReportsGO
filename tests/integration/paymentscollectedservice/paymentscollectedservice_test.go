@@ -4,7 +4,6 @@ package paymentscollectedservice_test
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -53,17 +52,8 @@ func TestListDefaultsToThisMonthsInvoicePaymentsNewestFirstWithASummary(t *testi
 	require.Empty(t, res.NextCursor)
 	require.Equal(t, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), res.From)
 	require.Equal(t, time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC), res.To)
-	require.Equal(t, &model.PaymentCollectedSummary{Count: 10, Amount: 81106, WithoutTax: 69328}, res.Summary)
+	require.Equal(t, &model.PaymentCollectedSummary{Count: 10, Amount: 81106}, res.Summary)
 	require.Equal(t, "85032", *res.Items[0].InvoiceNumber, "the newest payment first")
-}
-
-func TestListCreditsView(t *testing.T) {
-	svc := newService(t)
-
-	res := mustList(t, svc, service.ListPaymentsCollectedParams{PaymentFor: "credits"})
-
-	require.Equal(t, []string{"credit", "credit"}, labels(res.Items))
-	require.Equal(t, &model.PaymentCollectedSummary{Count: 2, Amount: 30000, WithoutTax: 30000}, res.Summary)
 }
 
 func TestListWalksEveryPageThroughTheCursor(t *testing.T) {
@@ -73,7 +63,7 @@ func TestListWalksEveryPageThroughTheCursor(t *testing.T) {
 	cursor := ""
 	var summaries int
 	for pages := 0; pages < 10; pages++ {
-		res := mustList(t, svc, service.ListPaymentsCollectedParams{Limit: "4", Sort: "without_tax", Order: "desc", Cursor: cursor})
+		res := mustList(t, svc, service.ListPaymentsCollectedParams{Limit: "4", Sort: "amount", Order: "desc", Cursor: cursor})
 		if res.Summary != nil {
 			summaries++
 			require.Equal(t, int64(10), res.Summary.Count, "the summary covers the whole set, not the page")
@@ -91,25 +81,10 @@ func TestListWalksEveryPageThroughTheCursor(t *testing.T) {
 	require.Equal(t, 1, summaries, "only the first page carries the summary")
 }
 
-func TestListFiltersByMethodAndStaff(t *testing.T) {
+func TestListFiltersByMethod(t *testing.T) {
 	svc := newService(t)
-
 	cards := mustList(t, svc, service.ListPaymentsCollectedParams{Method: []string{"card"}})
 	require.ElementsMatch(t, []string{"85004", "85010", "85011", "85005"}, labels(cards.Items))
-
-	opts, err := svc.FilterOptions(context.Background())
-	require.NoError(t, err)
-	require.Len(t, opts.Staff, 2)
-
-	var total int
-	for _, s := range opts.Staff {
-		res := mustList(t, svc, service.ListPaymentsCollectedParams{StaffIDs: []string{strconv.FormatInt(s.ID, 10)}})
-		for _, r := range res.Items {
-			require.Equal(t, s.ID, *r.StaffID)
-		}
-		total += len(res.Items)
-	}
-	require.Equal(t, 6, total, "every cash and check payment belongs to one of the two staff members")
 }
 
 func TestListRespectsTheDateRangeAndAnEmptyRangeHasAZeroSummary(t *testing.T) {
@@ -125,7 +100,7 @@ func TestListRespectsTheDateRangeAndAnEmptyRangeHasAZeroSummary(t *testing.T) {
 func TestListRejectsInvalidInputBeforeTouchingTheDatabase(t *testing.T) {
 	svc := newService(t)
 
-	_, err := svc.List(context.Background(), service.ListPaymentsCollectedParams{PaymentFor: "all", Method: []string{"wire"}})
+	_, err := svc.List(context.Background(), service.ListPaymentsCollectedParams{Method: []string{"wire"}})
 
 	require.ErrorIs(t, err, model.ErrInvalidInput)
 }
@@ -138,14 +113,4 @@ func TestListRejectsACursorFromAnotherSort(t *testing.T) {
 	_, err := svc.List(context.Background(), service.ListPaymentsCollectedParams{Limit: "2", Sort: "amount", Cursor: res.NextCursor})
 
 	require.ErrorIs(t, err, model.ErrInvalidInput)
-}
-
-func TestFilterOptionsListsTheStaff(t *testing.T) {
-	svc := newService(t)
-
-	opts, err := svc.FilterOptions(context.Background())
-
-	require.NoError(t, err)
-	names := []string{opts.Staff[0].Name, opts.Staff[1].Name}
-	require.ElementsMatch(t, []string{"Thọ Nguyễn Quang", "thon nguyen"}, names)
 }

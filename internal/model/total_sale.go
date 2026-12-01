@@ -27,13 +27,12 @@ const (
 	TotalSaleSortDate          TotalSaleSortKey = "date"
 	TotalSaleSortStatus        TotalSaleSortKey = "status"
 	TotalSaleSortAmount        TotalSaleSortKey = "amount"
-	TotalSaleSortWithoutTax    TotalSaleSortKey = "without_tax"
 )
 
 // TotalSaleSortKeys lists every valid TotalSaleSortKey.
 var TotalSaleSortKeys = []TotalSaleSortKey{
 	TotalSaleSortInvoiceNumber, TotalSaleSortCustomer, TotalSaleSortDate,
-	TotalSaleSortStatus, TotalSaleSortAmount, TotalSaleSortWithoutTax,
+	TotalSaleSortStatus, TotalSaleSortAmount,
 }
 
 // TotalSaleSort is a sort key and direction. Ties are always broken by invoice id in the same direction.
@@ -77,17 +76,14 @@ type TotalSaleRow struct {
 	Date          time.Time
 	Status        TotalSaleStatus
 	Amount        Money
-	// WithoutTax is the amount less the tax on the invoice's tax lines.
-	WithoutTax Money
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
 }
 
 // TotalSaleSummary totals the whole filtered set, not just one page.
 type TotalSaleSummary struct {
-	Count      int64
-	Amount     Money
-	WithoutTax Money
+	Count  int64
+	Amount Money
 }
 
 // TotalSalePage is one page of the report read from a single database snapshot. Summary is nil unless it was

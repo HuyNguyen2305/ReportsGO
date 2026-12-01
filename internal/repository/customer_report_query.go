@@ -14,15 +14,14 @@ const customerAlias = "c"
 const customerCreatedAtText = `to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
 
 // customerSorts is the complete list of things the report can be sorted by. SQL text for ORDER BY and the keyset
-// condition comes only from this table, never from the caller. A customer without an email, phone, service location
-// or lead source sorts as an empty value.
+// condition comes only from this table, never from the caller. A customer without an email, phone or service location
+// sorts as an empty value.
 var customerSorts = map[model.CustomerSortKey]sortSpec{
 	model.CustomerSortCustomer:      {expr: `lower(c.display_name)`, cast: "text"},
 	model.CustomerSortAccountNumber: {expr: `c.account_number`, cast: "text"},
 	model.CustomerSortEmail:         {expr: `lower(coalesce(c.email, ''))`, cast: "text"},
 	model.CustomerSortPhone:         {expr: `coalesce(ph.number, '')`, cast: "text"},
 	model.CustomerSortAddress:       {expr: `lower(coalesce(addr.address_line1, ''))`, cast: "text"},
-	model.CustomerSortSource:        {expr: `lower(coalesce(ls.name, ''))`, cast: "text"},
 	model.CustomerSortCreatedAt:     {expr: `c.created_at`, text: customerCreatedAtText, cast: "timestamptz"},
 }
 
@@ -31,7 +30,6 @@ var customerSorts = map[model.CustomerSortKey]sortSpec{
 // summary share it so they always agree about which customers are in scope.
 const customerFrom = `
 FROM customers c
-LEFT JOIN lead_sources ls ON ls.id = c.lead_source_id
 LEFT JOIN LATERAL (
     SELECT p.number FROM customer_phones p WHERE p.customer_id = c.id ORDER BY p.id LIMIT 1
 ) ph ON true`
@@ -62,9 +60,6 @@ func applyCustomerFilter(w *whereBuilder, f model.CustomerFilter) {
 	if !f.CreatedBefore.IsZero() {
 		w.add("c.created_at < " + w.arg(f.CreatedBefore.UTC()) + "::timestamptz")
 	}
-	if len(f.LeadSourceIDs) > 0 {
-		w.add("c.lead_source_id = ANY(" + w.arg(f.LeadSourceIDs) + "::bigint[])")
-	}
 	applySearchOn(w, f.Search, "c.display_name", "c.account_number", "c.email", "ph.number")
 }
 
@@ -86,7 +81,7 @@ func BuildCustomerListQuery(q model.CustomerQuery) (Statement, error) {
 	}
 	limit := w.arg(q.Limit + 1)
 
-	sql := `SELECT c.id, c.display_name, c.account_number, c.email, ph.number, ls.id, ls.name, c.created_at, c.top_note,
+	sql := `SELECT c.id, c.display_name, c.account_number, c.email, ph.number, c.created_at,
     addr.address_line1, addr.address_line2, addr.city, addr.state, addr.postal_code, addr.county,
     fj.id, fj.service_type_id, fj.service_type, fj.created_at, cj.n,
     (` + spec.sortText() + `)::text AS sort_value` +

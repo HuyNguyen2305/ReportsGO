@@ -46,7 +46,7 @@ func TestBuildPaymentListQueryDefault(t *testing.T) {
 
 func TestBuildPaymentListQueryEverySortKeyAndDirection(t *testing.T) {
 	wantExpr := map[model.PaymentSortKey]struct{ expr, cast string }{
-		model.PaymentSortPaymentFor: {"lower(coalesce(i.document_number, 'credit'))", "text"},
+		model.PaymentSortPaymentFor: {"lower(i.document_number)", "text"},
 		model.PaymentSortCustomer:   {"lower(c.display_name)", "text"},
 		model.PaymentSortMethod:     {"p.method_type::text", "text"},
 		model.PaymentSortDate:       {"p.payment_date", "date"},
@@ -178,7 +178,7 @@ func TestBuildPaymentListQueryRejectsInvalidInput(t *testing.T) {
 		{"zero limit", func(q *model.PaymentQuery) { q.Limit = 0 }},
 		{"negative limit", func(q *model.PaymentQuery) { q.Limit = -5 }},
 		{"unknown lifecycle", func(q *model.PaymentQuery) { q.Filter.Lifecycle = "everything" }},
-		{"payments cannot be archived", func(q *model.PaymentQuery) { q.Filter.Lifecycle = model.LifecycleArchived }},
+		{"payments cannot be archived", func(q *model.PaymentQuery) { q.Filter.Lifecycle = "archived" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -242,7 +242,7 @@ func TestPaymentListAndSummaryShareTheSameFilterConditions(t *testing.T) {
 }
 
 func TestBuildPaymentSummaryQueryRejectsUnknownLifecycle(t *testing.T) {
-	for _, l := range []model.Lifecycle{"bogus", model.LifecycleArchived} {
+	for _, l := range []model.Lifecycle{"bogus", model.Lifecycle("archived")} {
 		_, err := repository.BuildPaymentSummaryQuery(model.PaymentFilter{Lifecycle: l})
 		require.ErrorIs(t, err, repository.ErrInvalidQuery, string(l))
 	}

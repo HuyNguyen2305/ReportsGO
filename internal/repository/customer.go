@@ -77,8 +77,8 @@ func listCustomers(ctx context.Context, conn db.DBTX, q model.CustomerQuery) ([]
 			jobCreatedAt                           *time.Time
 		)
 		if err := rows.Scan(
-			&row.ID, &row.Name, &row.AccountNumber, &row.Email, &row.Phone, &row.SourceID, &row.Source,
-			&row.CreatedAt, &row.TopNote, &line1, &line2, &city, &state, &zip, &county,
+			&row.ID, &row.Name, &row.AccountNumber, &row.Email, &row.Phone,
+			&row.CreatedAt, &line1, &line2, &city, &state, &zip, &county,
 			&jobID, &jobTypeID, &jobType, &jobCreatedAt, &row.CompletedJobs, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan new customers report row: %w", err)
@@ -113,9 +113,4 @@ func summarizeCustomers(ctx context.Context, conn db.DBTX, f model.CustomerFilte
 		return model.CustomerSummary{}, fmt.Errorf("query new customers summary: %w", err)
 	}
 	return s, nil
-}
-
-// LeadSources lists the options for the Source filter.
-func (r *CustomerRepository) LeadSources(ctx context.Context) ([]model.LeadSource, error) {
-	return lookup[model.LeadSource](ctx, r.conn, "lead sources", listLeadSourcesSQL)
 }

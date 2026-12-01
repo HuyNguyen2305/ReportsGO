@@ -77,11 +77,11 @@ func TestListReturnsTheActiveTabWithItsSummary(t *testing.T) {
 	require.NotEmpty(t, resp.Header.Get("X-Request-ID"))
 	var out dto.ServiceLookupListResponse
 	require.NoError(t, json.Unmarshal(body, &out))
-	require.Len(t, out.Data, 32, "31 in October and the unscheduled job")
+	require.Len(t, out.Data, 35, "34 in October and the unscheduled job")
 	require.Nil(t, out.Data[0].ScheduledAt)
 	require.Equal(t, dto.DateRangeResponse{From: ptr("2026-10-01"), To: ptr("2026-10-31")}, out.Range)
-	require.Equal(t, int64(32), out.Summary.Count)
-	require.Equal(t, dto.ServiceLookupTabCountsResponse{Active: 32, WorkPool: 3, Deleted: 1}, out.Summary.Tabs)
+	require.Equal(t, int64(35), out.Summary.Count)
+	require.Equal(t, dto.ServiceLookupTabCountsResponse{Active: 35, Deleted: 1}, out.Summary.Tabs)
 
 	row := out.Data[1]
 	require.NotNil(t, row.ScheduledAt)
@@ -91,7 +91,6 @@ func TestListReturnsTheActiveTabWithItsSummary(t *testing.T) {
 	require.Equal(t, "confirmed", row.Status)
 	require.Equal(t, "Miami-Dade County", row.Address.County)
 	require.Equal(t, "0.00", row.InvoiceValue)
-	require.NotNil(t, row.Tags)
 }
 
 func ptr(s string) *string { return &s }
@@ -108,16 +107,9 @@ func TestListPagingAndFilters(t *testing.T) {
 	require.NotEmpty(t, second.Data)
 	require.Nil(t, second.Summary)
 
-	pool := list(t, srv, "?tab=work_pool")
-	require.Len(t, pool.Data, 3)
-	require.Equal(t, dto.DateRangeResponse{}, pool.Range, "the work pool has an open range")
-	require.Equal(t, "285.00", pool.Summary.InvoiceValue)
-
 	deleted := list(t, srv, "?tab=deleted&from=2026-10-13&to=2026-10-13&status=cancelled")
 	require.Len(t, deleted.Data, 1)
 
-	tagged := list(t, srv, "?tag=1&tag=2&status=confirmed,unconfirmed")
-	require.NotEmpty(t, tagged.Data)
 }
 
 func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
@@ -126,12 +118,11 @@ func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 	tests := []struct {
 		name, query, field, msg string
 	}{
-		{"unknown tab", "?tab=archived", "tab", "must be one of: active, work_pool, deleted"},
+		{"unknown tab", "?tab=archived", "tab", "must be one of: active, deleted"},
 		{"unknown status", "?status=done", "status", "must be one of: unconfirmed, confirmed, completed, cancelled"},
 		{"bad date", "?from=yesterday", "from", "must be a date in YYYY-MM-DD format"},
-		{"bad tag", "?tag=x", "tag", "must be positive whole numbers"},
 		{"bad sort", "?sort=total", "sort",
-			"must be one of: customer, service_type, scheduled_at, address, city, zip, county, invoice_value, without_tax, status, assigned_to"},
+			"must be one of: customer, service_type, scheduled_at, address, city, zip, county, invoice_value, status"},
 		{"unknown parameter", "?state=TX", "state", "is not a supported parameter"},
 		{"bad cursor", "?cursor=x", "cursor", "is not a valid cursor"},
 	}
@@ -163,11 +154,9 @@ func TestFiltersEndpoint(t *testing.T) {
 	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 	var out dto.ServiceLookupFiltersResponse
 	require.NoError(t, json.Unmarshal(body, &out))
-	require.Equal(t, []string{"active", "work_pool", "deleted"}, out.Tabs)
+	require.Equal(t, []string{"active", "deleted"}, out.Tabs)
 	require.Equal(t, []string{"unconfirmed", "confirmed", "completed", "cancelled"}, out.Statuses)
 	require.NotEmpty(t, out.ServiceTypes)
-	require.Len(t, out.Staff, 2)
-	require.Equal(t, []dto.OptionResponse{{ID: 2, Name: "Commercial"}, {ID: 4, Name: "Follow Up"}, {ID: 3, Name: "Residential"}, {ID: 1, Name: "VIP"}}, out.Tags)
 	require.Equal(t, dto.SortResponse{Key: "scheduled_at", Order: "asc"}, out.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize}, out.Limits)
 }
@@ -190,10 +179,9 @@ func TestListWithADateRangeLeavesOutJobsNobodyScheduled(t *testing.T) {
 	byDefault := list(t, srv, "?limit=200")
 	ranged := list(t, srv, "?limit=200&from=2026-10-01&to=2026-10-31")
 
-	require.Len(t, byDefault.Data, 32, "the defaulted month lists the unscheduled job too")
-	require.Len(t, ranged.Data, 31, "a range that was sent does not")
+	require.Len(t, byDefault.Data, 35, "the defaulted month lists the unscheduled job too")
+	require.Len(t, ranged.Data, 34, "a range that was sent does not")
 	for _, r := range ranged.Data {
 		require.NotNil(t, r.ScheduledAt)
 	}
-	require.Equal(t, int64(3), ranged.Summary.Tabs.WorkPool, "the range narrows the work pool badge too")
 }

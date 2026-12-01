@@ -59,9 +59,8 @@ func TestPaymentsCollectedListDefaults(t *testing.T) {
 
 	require.Equal(t, model.PaymentCollectedQuery{
 		Filter: model.PaymentCollectedFilter{
-			DateFrom:   date(2026, 10, 1),
-			DateTo:     date(2026, 10, 31),
-			PaymentFor: model.PaymentForInvoices,
+			DateFrom: date(2026, 10, 1),
+			DateTo:   date(2026, 10, 31),
 		},
 		Sort:  model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate, Desc: true},
 		Limit: service.DefaultPageSize,
@@ -92,31 +91,6 @@ func TestPaymentsCollectedListDateRange(t *testing.T) {
 			require.Equal(t, tt.wantTo, q.Filter.DateTo)
 			require.Equal(t, tt.wantFrom, res.From)
 			require.Equal(t, tt.wantTo, res.To)
-		})
-	}
-}
-
-func TestPaymentsCollectedListPaymentFor(t *testing.T) {
-	tests := []struct {
-		raw  string
-		want model.PaymentFor
-	}{
-		{"", model.PaymentForInvoices},
-		{"invoices", model.PaymentForInvoices},
-		{"credits", model.PaymentForCredits},
-		{" CREDITS ", model.PaymentForCredits},
-	}
-	for _, tt := range tests {
-		t.Run(tt.raw, func(t *testing.T) {
-			q, _ := runPaymentsCollected(t, service.ListPaymentsCollectedParams{PaymentFor: tt.raw}, nil)
-			require.Equal(t, tt.want, q.Filter.PaymentFor)
-		})
-	}
-
-	for _, bad := range []string{"all", "invoice", "refunds"} {
-		t.Run("rejects "+bad, func(t *testing.T) {
-			got := rejectsPaymentsCollected(t, service.ListPaymentsCollectedParams{PaymentFor: bad})
-			require.Equal(t, "must be one of: invoices, credits", got["payment_for"])
 		})
 	}
 }
@@ -169,7 +143,7 @@ func TestPaymentsCollectedListFollowsACursor(t *testing.T) {
 }
 
 func TestPaymentsCollectedListSummaryComesFromTheRepositoryOnTheFirstPage(t *testing.T) {
-	want := &model.PaymentCollectedSummary{Count: 27, Amount: 189670, WithoutTax: 169522}
+	want := &model.PaymentCollectedSummary{Count: 27, Amount: 189670}
 	repo := servicemocks.NewMockPaymentsCollectedRepository(t)
 	repo.EXPECT().Page(mock.Anything, mock.Anything, true).
 		Return(model.PaymentCollectedPage{Summary: want}, nil).Once()
@@ -184,13 +158,11 @@ func TestPaymentsCollectedListNormalizesFilters(t *testing.T) {
 	q, _ := runPaymentsCollected(t, service.ListPaymentsCollectedParams{
 		Method:      []string{" CARD ", "check", "card", ""},
 		CustomerIDs: []string{"5", " 3 ", "5"},
-		StaffIDs:    []string{"2", "2", "1"},
 		Search:      "  85004 ",
 	}, nil)
 
 	require.Equal(t, []model.PaymentMethod{model.MethodCard, model.MethodCheck}, q.Filter.Methods)
 	require.Equal(t, []int64{5, 3}, q.Filter.CustomerIDs)
-	require.Equal(t, []int64{2, 1}, q.Filter.StaffIDs)
 	require.Equal(t, "85004", q.Filter.Search)
 }
 
@@ -202,9 +174,9 @@ func TestPaymentsCollectedListSort(t *testing.T) {
 	}{
 		{"neither: newest first", "", "", model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate, Desc: true}},
 		{"a key alone is ascending", "amount", "", model.PaymentCollectedSort{Key: model.PaymentCollectedSortAmount}},
-		{"a key and desc", "without_tax", "desc", model.PaymentCollectedSort{Key: model.PaymentCollectedSortWithoutTax, Desc: true}},
+		{"a key and desc", "amount", "desc", model.PaymentCollectedSort{Key: model.PaymentCollectedSortAmount, Desc: true}},
 		{"an order alone sorts by date", "", "asc", model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate}},
-		{"case is ignored", " Staff ", " DESC ", model.PaymentCollectedSort{Key: model.PaymentCollectedSortStaff, Desc: true}},
+		{"case is ignored", " Customer ", " DESC ", model.PaymentCollectedSort{Key: model.PaymentCollectedSortCustomer, Desc: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -232,10 +204,9 @@ func TestPaymentsCollectedListRejectsInvalidInput(t *testing.T) {
 		{"to before from", service.ListPaymentsCollectedParams{From: "2026-10-05", To: "2026-10-04"}, "to", "must not be before from"},
 		{"unknown method", service.ListPaymentsCollectedParams{Method: []string{"wire"}}, "method", "must be one of: cash, check, card, other"},
 		{"customer id not a number", service.ListPaymentsCollectedParams{CustomerIDs: []string{"abc"}}, "customer_id", "must be positive whole numbers"},
-		{"staff id zero", service.ListPaymentsCollectedParams{StaffIDs: []string{"0"}}, "staff_id", "must be positive whole numbers"},
 		{"search too long", service.ListPaymentsCollectedParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
 		{"unknown sort", service.ListPaymentsCollectedParams{Sort: "status"}, "sort",
-			"must be one of: payment_for, customer, method, service_state, staff, date, amount, without_tax"},
+			"must be one of: payment_for, customer, method, service_state, date, amount"},
 		{"bad order", service.ListPaymentsCollectedParams{Order: "up"}, "order", "must be asc or desc"},
 		{"limit zero", service.ListPaymentsCollectedParams{Limit: "0"}, "limit", "must be a whole number between 1 and 200"},
 		{"limit too big", service.ListPaymentsCollectedParams{Limit: "201"}, "limit", "must be a whole number between 1 and 200"},
@@ -249,8 +220,8 @@ func TestPaymentsCollectedListRejectsInvalidInput(t *testing.T) {
 	}
 
 	t.Run("every problem is reported together", func(t *testing.T) {
-		got := rejectsPaymentsCollected(t, service.ListPaymentsCollectedParams{From: "x", PaymentFor: "all", Limit: "0", Order: "up"})
-		require.Len(t, got, 4)
+		got := rejectsPaymentsCollected(t, service.ListPaymentsCollectedParams{From: "x", Limit: "0", Order: "up"})
+		require.Len(t, got, 3)
 	})
 
 	t.Run("a cursor from another sort is rejected", func(t *testing.T) {
@@ -270,30 +241,6 @@ func TestPaymentsCollectedListWrapsStorageErrors(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	require.NotErrorIs(t, err, model.ErrInvalidInput)
 	require.Contains(t, err.Error(), "list payments collected")
-}
-
-func TestPaymentsCollectedFilterOptions(t *testing.T) {
-	t.Run("returns the staff", func(t *testing.T) {
-		want := []model.StaffOption{{ID: 2, Name: "thon nguyen"}, {ID: 1, Name: "Thọ Nguyễn Quang"}}
-		repo := servicemocks.NewMockPaymentsCollectedRepository(t)
-		repo.EXPECT().Staff(mock.Anything).Return(want, nil).Once()
-
-		opts, err := service.NewPaymentsCollectedService(repo, fixedClock(october21)).FilterOptions(context.Background())
-
-		require.NoError(t, err)
-		require.Equal(t, want, opts.Staff)
-	})
-
-	t.Run("wraps storage errors", func(t *testing.T) {
-		boom := errors.New("down")
-		repo := servicemocks.NewMockPaymentsCollectedRepository(t)
-		repo.EXPECT().Staff(mock.Anything).Return(nil, boom).Once()
-
-		_, err := service.NewPaymentsCollectedService(repo, fixedClock(october21)).FilterOptions(context.Background())
-
-		require.ErrorIs(t, err, boom)
-		require.Contains(t, err.Error(), "load filter options")
-	})
 }
 
 func TestNewPaymentsCollectedServiceDefaultsToTheCurrentMonthInUTC(t *testing.T) {

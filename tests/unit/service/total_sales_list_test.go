@@ -142,7 +142,7 @@ func TestTotalSalesListFollowsACursor(t *testing.T) {
 }
 
 func TestTotalSalesListSummaryComesFromTheRepositoryOnTheFirstPage(t *testing.T) {
-	want := &model.TotalSaleSummary{Count: 28, Amount: 200635, WithoutTax: 179480}
+	want := &model.TotalSaleSummary{Count: 28, Amount: 200635}
 	repo := servicemocks.NewMockTotalSalesRepository(t)
 	repo.EXPECT().Page(mock.Anything, mock.Anything, true).
 		Return(model.TotalSalePage{Rows: nil, Summary: want}, nil).Once()
@@ -173,7 +173,7 @@ func TestTotalSalesListSortDefaults(t *testing.T) {
 	}{
 		{"neither: newest first", "", "", model.TotalSaleSort{Key: model.TotalSaleSortDate, Desc: true}},
 		{"a key alone is ascending", "amount", "", model.TotalSaleSort{Key: model.TotalSaleSortAmount}},
-		{"a key and desc", "without_tax", "desc", model.TotalSaleSort{Key: model.TotalSaleSortWithoutTax, Desc: true}},
+		{"a key and desc", "amount", "desc", model.TotalSaleSort{Key: model.TotalSaleSortAmount, Desc: true}},
 		{"an order alone sorts by date", "", "asc", model.TotalSaleSort{Key: model.TotalSaleSortDate}},
 		{"case is ignored", " Status ", " DESC ", model.TotalSaleSort{Key: model.TotalSaleSortStatus, Desc: true}},
 	}
@@ -207,7 +207,7 @@ func TestTotalSalesListRejectsInvalidInput(t *testing.T) {
 		{"customer id not a number", service.ListTotalSalesParams{CustomerIDs: []string{"abc"}}, "customer_id", "must be positive whole numbers"},
 		{"customer id zero", service.ListTotalSalesParams{CustomerIDs: []string{"0"}}, "customer_id", "must be positive whole numbers"},
 		{"search too long", service.ListTotalSalesParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
-		{"unknown sort", service.ListTotalSalesParams{Sort: "total"}, "sort", "must be one of: invoice_number, customer, date, status, amount, without_tax"},
+		{"unknown sort", service.ListTotalSalesParams{Sort: "total"}, "sort", "must be one of: invoice_number, customer, date, status, amount"},
 		{"bad order", service.ListTotalSalesParams{Order: "up"}, "order", "must be asc or desc"},
 		{"limit zero", service.ListTotalSalesParams{Limit: "0"}, "limit", "must be a whole number between 1 and 200"},
 		{"limit too big", service.ListTotalSalesParams{Limit: "201"}, "limit", "must be a whole number between 1 and 200"},

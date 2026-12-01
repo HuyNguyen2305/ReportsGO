@@ -47,68 +47,6 @@ func (_m *MockJobRepository) EXPECT() *MockJobRepository_Expecter {
 	return &MockJobRepository_Expecter{mock: &_m.Mock}
 }
 
-// LeadSources provides a mock function for the type MockJobRepository
-func (_mock *MockJobRepository) LeadSources(ctx context.Context) ([]model.LeadSource, error) {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for LeadSources")
-	}
-
-	var r0 []model.LeadSource
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]model.LeadSource, error)); ok {
-		return returnFunc(ctx)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []model.LeadSource); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]model.LeadSource)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockJobRepository_LeadSources_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LeadSources'
-type MockJobRepository_LeadSources_Call struct {
-	*mock.Call
-}
-
-// LeadSources is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *MockJobRepository_Expecter) LeadSources(ctx any) *MockJobRepository_LeadSources_Call {
-	return &MockJobRepository_LeadSources_Call{Call: _e.mock.On("LeadSources", ctx)}
-}
-
-func (_c *MockJobRepository_LeadSources_Call) Run(run func(ctx context.Context)) *MockJobRepository_LeadSources_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockJobRepository_LeadSources_Call) Return(leadSources []model.LeadSource, err error) *MockJobRepository_LeadSources_Call {
-	_c.Call.Return(leadSources, err)
-	return _c
-}
-
-func (_c *MockJobRepository_LeadSources_Call) RunAndReturn(run func(ctx context.Context) ([]model.LeadSource, error)) *MockJobRepository_LeadSources_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Page provides a mock function for the type MockJobRepository
 func (_mock *MockJobRepository) Page(ctx context.Context, q model.JobQuery, withSummary bool) (model.JobPage, error) {
 	ret := _mock.Called(ctx, q, withSummary)
@@ -239,68 +177,6 @@ func (_c *MockJobRepository_ServiceTypes_Call) Return(serviceTypes []model.Servi
 }
 
 func (_c *MockJobRepository_ServiceTypes_Call) RunAndReturn(run func(ctx context.Context) ([]model.ServiceType, error)) *MockJobRepository_ServiceTypes_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Staff provides a mock function for the type MockJobRepository
-func (_mock *MockJobRepository) Staff(ctx context.Context) ([]model.StaffOption, error) {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Staff")
-	}
-
-	var r0 []model.StaffOption
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]model.StaffOption, error)); ok {
-		return returnFunc(ctx)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []model.StaffOption); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]model.StaffOption)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockJobRepository_Staff_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Staff'
-type MockJobRepository_Staff_Call struct {
-	*mock.Call
-}
-
-// Staff is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *MockJobRepository_Expecter) Staff(ctx any) *MockJobRepository_Staff_Call {
-	return &MockJobRepository_Staff_Call{Call: _e.mock.On("Staff", ctx)}
-}
-
-func (_c *MockJobRepository_Staff_Call) Run(run func(ctx context.Context)) *MockJobRepository_Staff_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockJobRepository_Staff_Call) Return(staffOptions []model.StaffOption, err error) *MockJobRepository_Staff_Call {
-	_c.Call.Return(staffOptions, err)
-	return _c
-}
-
-func (_c *MockJobRepository_Staff_Call) RunAndReturn(run func(ctx context.Context) ([]model.StaffOption, error)) *MockJobRepository_Staff_Call {
 	_c.Call.Return(run)
 	return _c
 }

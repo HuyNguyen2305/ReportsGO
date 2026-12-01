@@ -73,18 +73,16 @@ func listNoActiveJobs(ctx context.Context, conn db.DBTX, q model.NoActiveJobsQue
 	for rows.Next() {
 		var (
 			row                     model.NoActiveJobsRow
-			status                  string
 			line1, line2, city, zip *string
 			serviceType, jobStatus  *string
 			at                      *time.Time
 		)
 		if err := rows.Scan(
-			&row.ID, &row.CustomerID, &status, &row.AccountNumber, &row.CustomerName, &row.Phone,
+			&row.ID, &row.CustomerID, &row.AccountNumber, &row.CustomerName, &row.Phone,
 			&line1, &line2, &city, &zip, &serviceType, &jobStatus, &at, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan w/o active jobs report row: %w", err)
 		}
-		row.Status = model.CustomerStatus(status)
 		if q.Grain == model.NoActiveJobsLocations && line1 != nil {
 			row.Address = &model.ServiceAddress{Line1: *line1, Line2: deref(line2), City: deref(city), Zip: deref(zip)}
 		}

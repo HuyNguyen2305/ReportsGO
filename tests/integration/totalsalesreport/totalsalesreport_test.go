@@ -82,13 +82,12 @@ func TestListReturnsTheFirstPageWithItsSummary(t *testing.T) {
 	require.Len(t, out.Data, 2)
 	require.True(t, out.Page.HasMore)
 	require.NotNil(t, out.Page.NextCursor)
-	require.Equal(t, &dto.TotalSaleSummaryResponse{Count: 12, Amount: "1075.06", WithoutTax: "911.36"}, out.Summary)
+	require.Equal(t, &dto.TotalSaleSummaryResponse{Count: 12, Amount: "1075.06"}, out.Summary)
 	require.Equal(t, dto.DateRangeResponse{From: ptr("2026-10-01"), To: ptr("2026-10-31")}, out.Range)
 	require.Equal(t, "85031", out.Data[0].InvoiceNumber)
 	require.Equal(t, "2026-10-22", out.Data[0].Date)
 	require.Equal(t, "sent", out.Data[0].Status)
 	require.Equal(t, "95.00", out.Data[0].Amount)
-	require.Equal(t, "85.50", out.Data[0].WithoutTax)
 }
 
 func ptr(s string) *string { return &s }
@@ -187,7 +186,7 @@ func TestFiltersEndpoint(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.JSONEq(t, `{
 		"statuses": ["paid", "partial", "sent"],
-		"sort_keys": ["invoice_number", "customer", "date", "status", "amount", "without_tax"],
+		"sort_keys": ["invoice_number", "customer", "date", "status", "amount"],
 		"default_sort": {"key": "date", "order": "desc"},
 		"limits": {"default": 50, "max": 200}
 	}`, string(body))
@@ -205,10 +204,10 @@ func TestOnlyGetIsAllowed(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
 }
 
-func TestListCountsCreditAppliedToAnInvoiceTowardsItsStatus(t *testing.T) {
+func TestListDerivesPartialFromPayments(t *testing.T) {
 	srv := newServer(t)
 
-	// 85032 is 100.00: 30.00 in payments and 50.00 in credit applied, so it is partly paid
+	// 85032 is 100.00: 30.00 paid of 100.00, so it is partly paid
 	out := list(t, srv, "?q=85032")
 	require.Len(t, out.Data, 1)
 	require.Equal(t, "partial", out.Data[0].Status)

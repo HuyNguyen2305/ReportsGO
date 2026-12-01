@@ -31,11 +31,10 @@ func TestBuildAccountsAgingListQueryInvoiceSetAndBalance(t *testing.T) {
 	stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(agingFilter(), model.AgingSortCustomer, false))
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice' AND i.status IN ('sent', 'paid') AND i.deleted_at IS NULL AND i.archived_at IS NULL")
+	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice' AND i.status IN ('sent', 'paid') AND i.deleted_at IS NULL")
 	require.Contains(t, stmt.SQL, "i.document_date <= $1::date")
 	require.Contains(t, stmt.SQL, "p.status = 'paid' AND p.deleted_at IS NULL AND p.payment_date <= $1::date")
-	require.Contains(t, stmt.SQL, "ca.applied_on <= $1::date", "credit applications reduce the balance")
-	require.Contains(t, stmt.SQL, "i.total - COALESCE(pay.paid, 0) - COALESCE(app.applied, 0) > 0", "only open balances are listed")
+	require.Contains(t, stmt.SQL, "i.total - COALESCE(pay.paid, 0) > 0", "only open balances are listed")
 	require.Contains(t, stmt.SQL, "$1::date - i.document_date AS age")
 	require.Contains(t, stmt.SQL, "j.service_type_id = ANY($2::bigint[])")
 	require.Contains(t, stmt.SQL, "i.billing_email ILIKE $3")
@@ -44,7 +43,7 @@ func TestBuildAccountsAgingListQueryInvoiceSetAndBalance(t *testing.T) {
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
-func TestBuildAccountsAgingListQueryBucketsRowsAndCredit(t *testing.T) {
+func TestBuildAccountsAgingListQueryBucketsRows(t *testing.T) {
 	stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(model.AgingFilter{AsOf: agingAsOf}, model.AgingSortCustomer, false))
 	require.NoError(t, err)
 
@@ -54,9 +53,6 @@ func TestBuildAccountsAgingListQueryBucketsRowsAndCredit(t *testing.T) {
 	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age >= 91)")
 	require.Contains(t, stmt.SQL, "GROUP BY inv.customer_id, inv.location_id")
 	require.Contains(t, stmt.SQL, "inv.customer_id * 4294967296 + COALESCE(inv.location_id, 0) AS id", "a positive row key per customer and location")
-	require.Contains(t, stmt.SQL, "AND is_default) cd ON true", "the default saved card")
-	require.Contains(t, stmt.SQL, "cr.credit_date <= $1::date")
-	require.Contains(t, stmt.SQL, "GREATEST(", "available credit is never negative")
 	require.NotContains(t, stmt.SQL, "HAVING", "no age filter")
 	require.NotContains(t, stmt.SQL, "ILIKE", "no email or search")
 	require.NotContains(t, stmt.SQL, "ANY(", "no service type filter")
@@ -99,13 +95,12 @@ func TestBuildAccountsAgingListQuerySearchAndKeyset(t *testing.T) {
 
 func TestBuildAccountsAgingListQueryEverySortKeyAndDirection(t *testing.T) {
 	wantExpr := map[model.AgingSortKey]string{
-		model.AgingSortCustomer:        "left(lower(r.customer), 200)",
-		model.AgingSortTotal:           "r.total",
-		model.AgingSortD0to30:          "r.d0_30",
-		model.AgingSortD31to60:         "r.d31_60",
-		model.AgingSortD61to90:         "r.d61_90",
-		model.AgingSortD90Plus:         "r.d90_plus",
-		model.AgingSortAvailableCredit: "r.available_credit",
+		model.AgingSortCustomer: "left(lower(r.customer), 200)",
+		model.AgingSortTotal:    "r.total",
+		model.AgingSortD0to30:   "r.d0_30",
+		model.AgingSortD31to60:  "r.d31_60",
+		model.AgingSortD61to90:  "r.d61_90",
+		model.AgingSortD90Plus:  "r.d90_plus",
 	}
 	require.Len(t, wantExpr, len(model.AgingSortKeys), "every key must be covered by this test")
 
@@ -133,7 +128,6 @@ func TestBuildAccountsAgingSummaryQuery(t *testing.T) {
 
 	require.Contains(t, stmt.SQL, "WITH inv AS (", "the summary sees the same rows as the list")
 	require.Contains(t, stmt.SQL, "HAVING SUM(inv.balance) FILTER (WHERE inv.age >= 61) > 0")
-	require.Contains(t, stmt.SQL, "SELECT DISTINCT ON (r2.customer_id) r2.available_credit FROM r r2", "credit counts once per customer")
 	require.Contains(t, stmt.SQL, "SELECT count(*),")
 	require.NotContains(t, stmt.SQL, "LIMIT $", "the summary covers every page")
 	require.NotContains(t, stmt.SQL, "ORDER BY r.")
@@ -180,14 +174,6 @@ func TestBuildAccountsAgingQueryNeverPutsCallerTextInSQL(t *testing.T) {
 	}
 	require.Contains(t, flat, "drop table customers", "hostile text must travel as a bind argument")
 	requirePlaceholdersMatchArgs(t, stmt)
-}
-
-func TestBuildAccountsAgingListQueryOnlyPaidCreditsCount(t *testing.T) {
-	stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(model.AgingFilter{AsOf: agingAsOf}, model.AgingSortCustomer, false))
-	require.NoError(t, err)
-
-	paid := "EXISTS (SELECT 1 FROM payments cp WHERE cp.credit_id = cr.id AND cp.status = 'paid' AND cp.deleted_at IS NULL)"
-	require.Equal(t, 3, strings.Count(stmt.SQL, paid), "the credits sum, the applications sum and the applications on an invoice")
 }
 
 func TestBuildAccountsAgingListQueryPaidStatusWinsToday(t *testing.T) {

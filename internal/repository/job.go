@@ -76,7 +76,7 @@ func listJobs(ctx context.Context, conn db.DBTX, q model.JobQuery) ([]model.JobR
 		if err := rows.Scan(
 			&row.ID, &row.CustomerID, &row.CustomerName, &row.AccountNumber, &row.ServiceTypeID, &row.ServiceType,
 			&row.Phone, &row.Address.Line1, &row.Address.Line2, &row.Address.City, &row.Address.State,
-			&row.Address.Zip, &row.Address.County, &row.SourceID, &row.Source, &value, &row.CreatedAt, &status,
+			&row.Address.Zip, &row.Address.County, &value, &row.CreatedAt, &status,
 			&row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan new jobs report row: %w", err)
@@ -112,14 +112,4 @@ func summarizeJobs(ctx context.Context, conn db.DBTX, f model.JobFilter) (model.
 // ServiceTypes lists the options for the Service Type filter.
 func (r *JobRepository) ServiceTypes(ctx context.Context) ([]model.ServiceType, error) {
 	return lookup[model.ServiceType](ctx, r.conn, "service types", listServiceTypesSQL)
-}
-
-// LeadSources lists the options for the Source filter.
-func (r *JobRepository) LeadSources(ctx context.Context) ([]model.LeadSource, error) {
-	return lookup[model.LeadSource](ctx, r.conn, "lead sources", listLeadSourcesSQL)
-}
-
-// Staff lists the options for the Assigned To filter.
-func (r *JobRepository) Staff(ctx context.Context) ([]model.StaffOption, error) {
-	return lookup[model.StaffOption](ctx, r.conn, "staff", listStaffSQL)
 }

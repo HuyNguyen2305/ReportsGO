@@ -36,11 +36,7 @@ func toCustomerResponse(r model.CustomerRow) dto.CustomerResponse {
 		Email:         r.Email,
 		Phone:         r.Phone,
 		CreatedAt:     r.CreatedAt.UTC().Format(timestampLayout),
-		TopNote:       r.TopNote,
 		CompletedJobs: r.CompletedJobs,
-	}
-	if r.SourceID != nil && r.Source != nil {
-		out.Source = &dto.OptionResponse{ID: *r.SourceID, Name: *r.Source}
 	}
 	if a := r.Address; a != nil {
 		out.Address = &dto.ServiceLookupAddressResponse{
@@ -57,15 +53,11 @@ func toCustomerResponse(r model.CustomerRow) dto.CustomerResponse {
 	return out
 }
 
-func toCustomerFiltersResponse(opts *service.CustomerFilterOptions) dto.CustomerFiltersResponse {
+func toCustomerFiltersResponse() dto.CustomerFiltersResponse {
 	out := dto.CustomerFiltersResponse{
-		LeadSources: make([]dto.OptionResponse, len(opts.LeadSources)),
 		SortKeys:    toStrings(model.CustomerSortKeys),
 		DefaultSort: dto.SortResponse{Key: string(model.CustomerSortCreatedAt), Order: "desc"},
 		Limits:      dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize},
-	}
-	for i, s := range opts.LeadSources {
-		out.LeadSources[i] = dto.OptionResponse{ID: s.ID, Name: s.Name}
 	}
 	return out
 }

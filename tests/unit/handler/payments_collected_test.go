@@ -64,25 +64,19 @@ func TestPaymentsCollectedListResponseJSONContract(t *testing.T) {
 				ID: 12, CustomerID: 7, CustomerName: "AAA1 ccc1",
 				InvoiceID: int64Ptr(41), InvoiceNumber: strPtr("85009"),
 				Method: model.MethodCash, ServiceState: strPtr("TX"),
-				StaffID: int64Ptr(1), StaffName: strPtr("Thọ Nguyễn Quang"),
-				Date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), Amount: 14856, WithoutTax: 13376,
+				Date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), Amount: 14856,
 			},
 			{
 				ID: 13, CustomerID: 7, CustomerName: "AAA1 ccc1",
 				InvoiceID: int64Ptr(42), InvoiceNumber: strPtr("85004"),
 				Method: model.MethodCard, CardBrand: strPtr("Credit"), CardLast4: strPtr("3222"),
-				Date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), Amount: 13863, WithoutTax: 10863,
-			},
-			{
-				ID: 14, CustomerID: 8, CustomerName: "Customer 4",
-				Method: model.MethodCheck,
-				Date:   time.Date(2026, 10, 14, 0, 0, 0, 0, time.UTC), Amount: 10000, WithoutTax: 10000,
+				Date: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC), Amount: 13863,
 			},
 		},
 		Limit:      50,
 		HasMore:    true,
 		NextCursor: "opaque-cursor",
-		Summary:    &model.PaymentCollectedSummary{Count: 27, Amount: 189670, WithoutTax: 169522},
+		Summary:    &model.PaymentCollectedSummary{Count: 27, Amount: 189670},
 		From:       time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
 
@@ -94,21 +88,16 @@ func TestPaymentsCollectedListResponseJSONContract(t *testing.T) {
 			{"id": 12, "payment_for": {"type": "invoice", "invoice_id": 41, "label": "85009"},
 			 "customer": {"id": 7, "name": "AAA1 ccc1"},
 			 "method": {"type": "cash", "card_brand": null, "card_last4": null},
-			 "service_state": "TX", "staff": {"id": 1, "name": "Thọ Nguyễn Quang"},
-			 "date": "2026-10-15", "amount": "148.56", "without_tax": "133.76"},
+			 "service_state": "TX",
+			 "date": "2026-10-15", "amount": "148.56"},
 			{"id": 13, "payment_for": {"type": "invoice", "invoice_id": 42, "label": "85004"},
 			 "customer": {"id": 7, "name": "AAA1 ccc1"},
 			 "method": {"type": "card", "card_brand": "Credit", "card_last4": "3222"},
-			 "service_state": null, "staff": null,
-			 "date": "2026-10-15", "amount": "138.63", "without_tax": "108.63"},
-			{"id": 14, "payment_for": {"type": "credit", "invoice_id": null, "label": "Credit"},
-			 "customer": {"id": 8, "name": "Customer 4"},
-			 "method": {"type": "check", "card_brand": null, "card_last4": null},
-			 "service_state": null, "staff": null,
-			 "date": "2026-10-14", "amount": "100.00", "without_tax": "100.00"}
+			 "service_state": null,
+			 "date": "2026-10-15", "amount": "138.63"}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
-		"summary": {"count": 27, "amount": "1896.70", "without_tax": "1695.22"},
+		"summary": {"count": 27, "amount": "1896.70"},
 		"range": {"from": "2026-10-01", "to": null}
 	}`, rec.Body.String())
 }
@@ -137,16 +126,16 @@ func TestPaymentsCollectedListQueryParsing(t *testing.T) {
 		want  service.ListPaymentsCollectedParams
 	}{
 		{"no query", "", service.ListPaymentsCollectedParams{}},
-		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&payment_for=credits&q=85004&sort=amount&order=desc&limit=25&cursor=abc",
-			service.ListPaymentsCollectedParams{From: "2026-10-01", To: "2026-10-31", PaymentFor: "credits", Search: "85004",
+		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&q=85004&sort=amount&order=desc&limit=25&cursor=abc",
+			service.ListPaymentsCollectedParams{From: "2026-10-01", To: "2026-10-31", Search: "85004",
 				Sort: "amount", Order: "desc", Limit: "25", Cursor: "abc"}},
 		{"repeated key", "?method=cash&method=check", service.ListPaymentsCollectedParams{Method: []string{"cash", "check"}}},
 		{"comma separated", "?method=cash,check", service.ListPaymentsCollectedParams{Method: []string{"cash", "check"}}},
-		{"ids repeated and comma separated", "?customer_id=1,2&customer_id=3&staff_id=4,5",
-			service.ListPaymentsCollectedParams{CustomerIDs: []string{"1", "2", "3"}, StaffIDs: []string{"4", "5"}}},
+		{"ids repeated and comma separated", "?customer_id=1,2&customer_id=3",
+			service.ListPaymentsCollectedParams{CustomerIDs: []string{"1", "2", "3"}}},
 		{"whitespace and blanks are dropped", "?method=%20cash%20,,card,&method=", service.ListPaymentsCollectedParams{Method: []string{"cash", "card"}}},
-		{"only blanks leaves the lists empty", "?method=&customer_id=,&staff_id=", service.ListPaymentsCollectedParams{}},
-		{"empty single values stay empty strings", "?from=&payment_for=&limit=", service.ListPaymentsCollectedParams{}},
+		{"only blanks leaves the lists empty", "?method=&customer_id=,", service.ListPaymentsCollectedParams{}},
+		{"empty single values stay empty strings", "?from=&limit=", service.ListPaymentsCollectedParams{}},
 		{"sql text is just text", "?q=%27%3B+DROP+TABLE+payments%3B--", service.ListPaymentsCollectedParams{Search: "'; DROP TABLE payments;--"}},
 	}
 
@@ -171,7 +160,6 @@ func TestPaymentsCollectedListRejectsUnsupportedAndDuplicatedParameters(t *testi
 		{"lifecycle is not offered", "?lifecycle=deleted", unsupported("lifecycle")},
 		{"invoice parameter service_id", "?service_id=1", unsupported("service_id")},
 		{"cache buster", "?_=1699999999", unsupported("_")},
-		{"payment_for twice", "?payment_for=invoices&payment_for=credits", []dto.ErrorDetail{{Field: "payment_for", Message: "must be given only once"}}},
 		{"limit twice", "?limit=1&limit=2", []dto.ErrorDetail{{Field: "limit", Message: "must be given only once"}}},
 		{"problems are listed in a stable order", "?zzz=1&aaa=2&limit=1&limit=2", []dto.ErrorDetail{
 			{Field: "aaa", Message: "is not a supported parameter"},
@@ -240,11 +228,11 @@ func TestPaymentsCollectedListMapsServiceErrors(t *testing.T) {
 	t.Run("validation details reach the client", func(t *testing.T) {
 		svc := handlermocks.NewMockPaymentsCollectedService(t)
 		svc.EXPECT().List(mock.Anything, mock.Anything).Return(nil,
-			model.InvalidInput(model.FieldError{Field: "payment_for", Message: "must be one of: invoices, credits"})).Once()
+			model.InvalidInput(model.FieldError{Field: "method", Message: "must be one of: cash, check, card, other"})).Once()
 
-		rec := do(paymentsCollectedEngine(svc), http.MethodGet, paymentsCollectedPath+"?payment_for=all", "")
+		rec := do(paymentsCollectedEngine(svc), http.MethodGet, paymentsCollectedPath+"?method=wire", "")
 
-		require.Equal(t, []dto.ErrorDetail{{Field: "payment_for", Message: "must be one of: invoices, credits"}}, decodeError(t, rec).Details)
+		require.Equal(t, []dto.ErrorDetail{{Field: "method", Message: "must be one of: cash, check, card, other"}}, decodeError(t, rec).Details)
 	})
 }
 
@@ -284,50 +272,9 @@ func TestPaymentsCollectedResponsesAreNeverCached(t *testing.T) {
 	})
 
 	t.Run("filters", func(t *testing.T) {
-		svc := handlermocks.NewMockPaymentsCollectedService(t)
-		svc.EXPECT().FilterOptions(mock.Anything).Return(&service.PaymentsCollectedFilterOptions{}, nil).Once()
-
-		rec := do(paymentsCollectedEngine(svc), http.MethodGet, paymentsCollectedPath+"/filters", "")
+		rec := do(paymentsCollectedEngine(paymentsCollectedNeverCalled(t)), http.MethodGet, paymentsCollectedPath+"/filters", "")
 		require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	})
-}
-
-func TestPaymentsCollectedFiltersResponseJSONContract(t *testing.T) {
-	svc := handlermocks.NewMockPaymentsCollectedService(t)
-	svc.EXPECT().FilterOptions(mock.Anything).Return(&service.PaymentsCollectedFilterOptions{
-		Staff: []model.StaffOption{{ID: 2, Name: "thon nguyen"}, {ID: 1, Name: "Thọ Nguyễn Quang"}},
-	}, nil).Once()
-
-	rec := do(paymentsCollectedEngine(svc), http.MethodGet, paymentsCollectedPath+"/filters", "")
-
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.JSONEq(t, `{
-		"payment_for": ["invoices", "credits"],
-		"methods": ["cash", "check", "card", "other"],
-		"staff": [{"id": 2, "name": "thon nguyen"}, {"id": 1, "name": "Thọ Nguyễn Quang"}],
-		"sort_keys": ["payment_for", "customer", "method", "service_state", "staff", "date", "amount", "without_tax"],
-		"default_sort": {"key": "date", "order": "desc"},
-		"limits": {"default": 50, "max": 200}
-	}`, rec.Body.String())
-}
-
-func TestPaymentsCollectedFiltersWithNoStaffIsAnEmptyList(t *testing.T) {
-	svc := handlermocks.NewMockPaymentsCollectedService(t)
-	svc.EXPECT().FilterOptions(mock.Anything).Return(&service.PaymentsCollectedFilterOptions{}, nil).Once()
-
-	rec := do(paymentsCollectedEngine(svc), http.MethodGet, paymentsCollectedPath+"/filters", "")
-
-	require.Contains(t, rec.Body.String(), `"staff":[]`)
-}
-
-func TestPaymentsCollectedFiltersMapsServiceErrors(t *testing.T) {
-	svc := handlermocks.NewMockPaymentsCollectedService(t)
-	svc.EXPECT().FilterOptions(mock.Anything).Return(nil, errors.New("pq: down")).Once()
-
-	rec := do(paymentsCollectedEngine(svc), http.MethodGet, paymentsCollectedPath+"/filters", "")
-
-	require.Equal(t, http.StatusInternalServerError, rec.Code)
-	require.Equal(t, "internal_error", decodeError(t, rec).Code)
 }
 
 func TestPaymentsCollectedRoutes(t *testing.T) {
@@ -357,4 +304,16 @@ func TestPaymentsCollectedRoutes(t *testing.T) {
 
 func TestNewPaymentsCollectedHandlerAcceptsANilLogger(t *testing.T) {
 	require.NotNil(t, handler.NewPaymentsCollectedHandler(paymentsCollectedNeverCalled(t), nil))
+}
+
+func TestPaymentsCollectedFiltersResponseJSONContract(t *testing.T) {
+	rec := do(paymentsCollectedEngine(paymentsCollectedNeverCalled(t)), http.MethodGet, paymentsCollectedPath+"/filters", "")
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{
+		"methods": ["cash", "check", "card", "other"],
+		"sort_keys": ["payment_for", "customer", "method", "service_state", "date", "amount"],
+		"default_sort": {"key": "date", "order": "desc"},
+		"limits": {"default": 50, "max": 200}
+	}`, rec.Body.String())
 }

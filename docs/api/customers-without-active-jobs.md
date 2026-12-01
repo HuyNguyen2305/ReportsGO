@@ -9,7 +9,7 @@ Two lists share one rule and the same parameters: customers, and service locatio
 |---|---|---|
 | `GET /api/v1/reports/customers-without-active-jobs` | Customers w/o Active Jobs | a customer |
 | `GET /api/v1/reports/locations-without-active-jobs` | Locations w/o Active Jobs | a service location |
-| `GET /api/v1/reports/customers-without-active-jobs/filters` | | The statuses, sort keys and default sort of the customers list (fixed; no database lookup) |
+| `GET /api/v1/reports/customers-without-active-jobs/filters` | | The sort keys and default sort of the customers list (fixed; no database lookup) |
 | `GET /api/v1/reports/locations-without-active-jobs/filters` | | The same for the locations list |
 
 ## What is listed
@@ -30,15 +30,11 @@ The same for both lists. Anything not listed here is rejected (see [Strictness](
 
 | Parameter | Type | Meaning | Default |
 |---|---|---|---|
-| `status` | multi | The customer's status: `active`, `inactive`, `lead`, `archived`. On the locations list it is the status of the location's customer. With no `status` every customer is listed, archived and inactive ones too (the screen's "All Statuses"). | all |
 | `q` | text | Case-insensitive substring of the customer name, account number and phone. The locations list also searches the address, city and zip. LIKE wildcards are matched literally. | none |
-| `sort` | key | Customers: `status`, `account_number`, `customer`, `last_service_type`, `job_status`, `last_service_date`. Locations add `address`, `city` and `zip`. | `customer` |
+| `sort` | key | Customers: `account_number`, `customer`, `last_service_type`, `job_status`, `last_service_date`. Locations add `address`, `city` and `zip`. | `customer` |
 | `order` | `asc` \| `desc` | Sort direction. With neither `sort` nor `order`: customer name A to Z. With `sort` but no `order`: ascending. Rows with no job sort first when ascending. Ties break by row id in the same direction. | see left |
 | `limit` | int | Page size, 1 to 200 | 50 |
 | `cursor` | text | The `next_cursor` of the previous page, valid only with the same `sort` and `order` | first page |
-
-**Multi-value parameters** accept repeated keys, comma-separated lists, or both: `?status=lead&status=inactive` and
-`?status=lead,inactive` are the same. Values are trimmed and case-insensitive; blanks and duplicates are ignored.
 
 ## Responses
 
@@ -49,13 +45,12 @@ Customers list:
   "data": [
     {
       "id": 11,
-      "status": "active",
       "account_number": "5001",
       "customer": "William Saliba",
       "phone": "555-0100",
       "last_service": { "service_type": "Bi-Monthly Service", "job_status": "cancelled", "date": "2026-10-15" }
     },
-    { "id": 10, "status": "active", "account_number": "5002", "customer": "Alaba David", "phone": null, "last_service": null }
+    { "id": 10, "account_number": "5002", "customer": "Alaba David", "phone": null, "last_service": null }
   ],
   "page": { "limit": 50, "has_more": false, "next_cursor": null },
   "summary": { "count": 11 }
@@ -70,7 +65,6 @@ Locations list: the same fields, plus the customer and the address.
     {
       "id": 31,
       "customer_id": 11,
-      "status": "active",
       "account_number": "5001",
       "customer": "William Saliba",
       "phone": "555-0100",
@@ -89,8 +83,6 @@ Locations list: the same fields, plus the customer and the address.
 - `summary.count` is the number of rows in the **whole filtered set**, not just the page. It is present on the first page
   (no `cursor`) and `null` on later pages. Rows and count are read in one database snapshot.
 - `data` is always an array, never `null`.
-- The statuses `active`, `inactive`, `lead` and `archived` are values inferred from the screens; they come from the
-  database, so a change there is a one-line change here.
 
 ### Paging
 
@@ -110,7 +102,7 @@ well-formed `X-Request-ID` sent by the client is reused).
 | 504 | `timeout` | The request or its database query timed out. |
 
 ```http
-GET /api/v1/reports/customers-without-active-jobs?status=vip&sort=city
+GET /api/v1/reports/customers-without-active-jobs?sort=city
 ```
 ```json
 {
@@ -119,8 +111,7 @@ GET /api/v1/reports/customers-without-active-jobs?status=vip&sort=city
     "message": "request contains invalid values",
     "request_id": "01a166d8-78c8-730e-8798-1958f1895adc",
     "details": [
-      { "field": "status", "message": "must be one of: active, inactive, lead, archived" },
-      { "field": "sort", "message": "must be one of: status, account_number, customer, last_service_type, job_status, last_service_date" }
+      { "field": "sort", "message": "must be one of: account_number, customer, last_service_type, job_status, last_service_date" }
     ]
   }
 }
@@ -128,7 +119,7 @@ GET /api/v1/reports/customers-without-active-jobs?status=vip&sort=city
 
 #### Strictness
 
-A typo such as `?statuses=lead` returns `422` with `{"field":"statuses","message":"is not a supported parameter"}`
+A typo such as `?querys=a` returns `422` with `{"field":"querys","message":"is not a supported parameter"}`
 instead of silently returning unfiltered data. Unsupported parameters are reported on their own, before any
 value is validated; fix them, and any remaining value errors are reported next.
 
@@ -138,8 +129,7 @@ Everything needed to build the filter controls. The customers list and the locat
 
 ```json
 {
-  "statuses": ["active", "inactive", "lead", "archived"],
-  "sort_keys": ["status", "account_number", "customer", "last_service_type", "job_status", "last_service_date"],
+  "sort_keys": ["account_number", "customer", "last_service_type", "job_status", "last_service_date"],
   "default_sort": { "key": "customer", "order": "asc" },
   "limits": { "default": 50, "max": 200 }
 }
@@ -160,5 +150,5 @@ curl.exe "http://localhost:8080/api/v1/reports/customers-without-active-jobs"
 curl.exe "http://localhost:8080/api/v1/reports/customers-without-active-jobs?sort=last_service_date"
 
 # Idle locations of leads and inactive customers, searching an address
-curl.exe "http://localhost:8080/api/v1/reports/locations-without-active-jobs?status=lead,inactive&q=elm"
+curl.exe "http://localhost:8080/api/v1/reports/locations-without-active-jobs?q=elm"
 ```

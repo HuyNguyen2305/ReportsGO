@@ -102,14 +102,12 @@ func TestListReturnsAllReportFields(t *testing.T) {
 	require.Equal(t, "ada@example.com", *r.Email)
 	require.NotNil(t, r.Phone)
 	require.Equal(t, "555-0101", *r.Phone, "the first of two phones")
-	require.NotNil(t, r.SourceID)
-	require.Equal(t, "Google", *r.Source)
 	require.Equal(t, utc(2026, 10, 22, 8, 15, 30, 123456000), r.CreatedAt, "microseconds survive, in UTC")
 	require.Equal(t, time.UTC, r.CreatedAt.Location())
 	require.Equal(t, "2026-10-22T08:15:30.123456Z", r.SortValue)
 }
 
-func TestListHandlesMissingEmailPhoneAndSource(t *testing.T) {
+func TestListHandlesMissingEmailAndPhone(t *testing.T) {
 	e := newEnv(t)
 	f := october()
 	f.Search = "63701"
@@ -119,8 +117,6 @@ func TestListHandlesMissingEmailPhoneAndSource(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Nil(t, rows[0].Email)
 	require.Nil(t, rows[0].Phone)
-	require.Nil(t, rows[0].SourceID)
-	require.Nil(t, rows[0].Source)
 }
 
 func TestACustomerWithSeveralPhonesIsOneRow(t *testing.T) {
@@ -136,7 +132,7 @@ func TestACustomerWithSeveralPhonesIsOneRow(t *testing.T) {
 
 var sortCast = map[model.CustomerSortKey]string{
 	model.CustomerSortCustomer: "text", model.CustomerSortAccountNumber: "text", model.CustomerSortEmail: "text",
-	model.CustomerSortPhone: "text", model.CustomerSortAddress: "text", model.CustomerSortSource: "text",
+	model.CustomerSortPhone: "text", model.CustomerSortAddress: "text",
 	model.CustomerSortCreatedAt: "timestamptz",
 }
 
@@ -158,7 +154,7 @@ func TestEverySortKeyOrdersCorrectlyInBothDirections(t *testing.T) {
 	// The customer name and the account number are unique, so those keys never tie. Address ties too: customers
 	// without a service location all sort as an empty address.
 	tied := map[model.CustomerSortKey]bool{
-		model.CustomerSortEmail: true, model.CustomerSortPhone: true, model.CustomerSortSource: true, model.CustomerSortCreatedAt: true,
+		model.CustomerSortEmail: true, model.CustomerSortPhone: true, model.CustomerSortCreatedAt: true,
 		model.CustomerSortAddress: true,
 	}
 
@@ -199,7 +195,7 @@ func TestEverySortKeyOrdersCorrectlyInBothDirections(t *testing.T) {
 func TestMissingValuesSortFirstAscending(t *testing.T) {
 	e := newEnv(t)
 
-	for _, key := range []model.CustomerSortKey{model.CustomerSortEmail, model.CustomerSortPhone, model.CustomerSortSource} {
+	for _, key := range []model.CustomerSortKey{model.CustomerSortEmail, model.CustomerSortPhone} {
 		rows := e.listAll(t, october(), key, false)
 
 		require.Equal(t, "", rows[0].SortValue, string(key))
@@ -277,26 +273,12 @@ func TestListFilters(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 
-	sources, err := e.repo.LeadSources(ctx)
-	require.NoError(t, err)
-	sourceID := map[string]int64{}
-	for _, so := range sources {
-		sourceID[so.Name] = so.ID
-	}
-	require.NotZero(t, sourceID["Google"])
-
 	tests := []struct {
 		name   string
 		mutate func(*model.CustomerFilter)
 		count  int
 	}{
 		{"all of october", func(f *model.CustomerFilter) {}, 14},
-		{"one source", func(f *model.CustomerFilter) { f.LeadSourceIDs = []int64{sourceID["Facebook"]} }, 3},
-		{"google in october (the september one is out)", func(f *model.CustomerFilter) { f.LeadSourceIDs = []int64{sourceID["Google"]} }, 1},
-		{"two sources", func(f *model.CustomerFilter) {
-			f.LeadSourceIDs = []int64{sourceID["Referral"], sourceID["Google"]}
-		}, 2},
-		{"unknown source", func(f *model.CustomerFilter) { f.LeadSourceIDs = []int64{999999} }, 0},
 		{"the day boundary: the first and last instant of 10-10", func(f *model.CustomerFilter) {
 			f.CreatedFrom, f.CreatedBefore = utc(2026, 10, 10, 0, 0, 0, 0), utc(2026, 10, 11, 0, 0, 0, 0)
 		}, 2},
@@ -333,10 +315,6 @@ func TestListFilters(t *testing.T) {
 		{"underscore is not a wildcard", func(f *model.CustomerFilter) { f.Search = "a?b" }, 0},
 		{"backslash is literal", func(f *model.CustomerFilter) { f.Search = `\` }, 0},
 		{"sql injection text matches nothing", func(f *model.CustomerFilter) { f.Search = `'; DROP TABLE customers; --` }, 0},
-		{"source and search together", func(f *model.CustomerFilter) {
-			f.LeadSourceIDs = []int64{sourceID["Facebook"]}
-			f.Search = "tie"
-		}, 2},
 	}
 
 	for _, tt := range tests {
@@ -377,20 +355,6 @@ func TestSummaryOfNothingIsZero(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, model.CustomerSummary{}, s)
-}
-
-func TestLeadSourcesLookup(t *testing.T) {
-	e := newEnv(t)
-
-	sources, err := e.repo.LeadSources(context.Background())
-
-	require.NoError(t, err)
-	names := make([]string, len(sources))
-	for i, s := range sources {
-		require.NotZero(t, s.ID)
-		names[i] = s.Name
-	}
-	require.Equal(t, []string{"Facebook", "Google", "Referral"}, names, "ordered by name")
 }
 
 func TestRepositoryRejectsInvalidQueries(t *testing.T) {
@@ -504,8 +468,6 @@ func TestCancelledContextIsReturnedAsAnError(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	_, err = pageSummary(ctx, e.repo, october())
 	require.ErrorIs(t, err, context.Canceled)
-	_, err = e.repo.LeadSources(ctx)
-	require.ErrorIs(t, err, context.Canceled)
 }
 
 // customer returns the report row of one customer, whatever its creation date.
@@ -520,25 +482,24 @@ func (e env) customer(t *testing.T, account string) model.CustomerRow {
 	return model.CustomerRow{}
 }
 
-func TestRowsCarryTheTopNoteAddressFirstJobAndCompletedJobs(t *testing.T) {
+func TestRowsCarryTheAddressFirstJobAndCompletedJobs(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 
 	t.Run("every row agrees with independent SQL", func(t *testing.T) {
 		for _, r := range e.listAll(t, model.CustomerFilter{}, model.CustomerSortCreatedAt, false) {
 			var (
-				topNote   string
+				one       int
 				line1     *string
 				firstJob  *int64
 				completed int64
 			)
-			require.NoError(t, e.pool.QueryRow(ctx, `SELECT c.top_note,
+			require.NoError(t, e.pool.QueryRow(ctx, `SELECT 1,
 				(SELECT address_line1 FROM service_locations WHERE customer_id = c.id ORDER BY id LIMIT 1),
 				(SELECT id FROM jobs WHERE customer_id = c.id AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1),
 				(SELECT count(*) FROM jobs WHERE customer_id = c.id AND deleted_at IS NULL AND status = 'completed')
-				FROM customers c WHERE c.id = $1`, r.ID).Scan(&topNote, &line1, &firstJob, &completed))
+				FROM customers c WHERE c.id = $1`, r.ID).Scan(&one, &line1, &firstJob, &completed))
 
-			require.Equal(t, topNote, r.TopNote, r.AccountNumber)
 			if line1 == nil {
 				require.Nil(t, r.Address, r.AccountNumber)
 			} else {
@@ -557,7 +518,6 @@ func TestRowsCarryTheTopNoteAddressFirstJobAndCompletedJobs(t *testing.T) {
 
 	t.Run("the screenshot's customer #1", func(t *testing.T) {
 		r := e.customer(t, "63749")
-		require.Empty(t, r.TopNote)
 		require.Equal(t, &model.LookupAddress{Line1: "1 2", City: "3", State: "4", Zip: "5"}, r.Address)
 		require.NotNil(t, r.FirstJob)
 		require.Equal(t, "Blank Service 123", r.FirstJob.ServiceType)
@@ -568,7 +528,6 @@ func TestRowsCarryTheTopNoteAddressFirstJobAndCompletedJobs(t *testing.T) {
 
 	t.Run("a top note, and completed jobs counted", func(t *testing.T) {
 		r := e.customer(t, "63714")
-		require.Equal(t, "Here's top note #F", r.TopNote)
 		require.Equal(t, "S1 S2", r.Address.Line1)
 		require.Equal(t, int64(1), r.CompletedJobs, "the Full service job of 10-10")
 	})

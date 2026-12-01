@@ -58,8 +58,7 @@ func TestAccountsAgingListResponseJSONContract(t *testing.T) {
 			{
 				ID: 4294967297, CustomerID: 1, LocationID: int64Ptr(1), CustomerName: "AAA1 ccc1",
 				Location: strPtr("Miami Beach Boardwalk 2, Miami"), BillingEmail: strPtr("a@example.com"), Phone: strPtr("555-0100"),
-				Card:   &model.AgingCard{Processor: "stripe", Last4: "3222", ExpMonth: 2, ExpYear: 2034},
-				D0to30: 7000, D31to60: 100, D61to90: 200, D90Plus: 300, Total: 7600, AvailableCredit: 30000,
+				D0to30: 7000, D31to60: 100, D61to90: 200, D90Plus: 300, Total: 7600,
 			},
 			{
 				ID: 38654705664, CustomerID: 9, CustomerName: "Bukayo Saka",
@@ -70,7 +69,7 @@ func TestAccountsAgingListResponseJSONContract(t *testing.T) {
 		HasMore:    true,
 		NextCursor: "opaque-cursor",
 		Summary: &model.AgingSummary{
-			Count: 2, D0to30: 16900, D31to60: 100, D61to90: 200, D90Plus: 300, Total: 17500, AvailableCredit: 30000,
+			Count: 2, D0to30: 16900, D31to60: 100, D61to90: 200, D90Plus: 300, Total: 17500,
 		},
 		AsOf: time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
@@ -82,17 +81,14 @@ func TestAccountsAgingListResponseJSONContract(t *testing.T) {
 		"data": [
 			{"customer_id": 1, "location_id": 1, "customer": "AAA1 ccc1", "location": "Miami Beach Boardwalk 2, Miami",
 			 "billing_email": "a@example.com", "phone": "555-0100",
-			 "credit_card": {"processor": "stripe", "last4": "3222", "expires": "02/2034"},
-			 "d0_30": "70.00", "d31_60": "1.00", "d61_90": "2.00", "d90_plus": "3.00", "total": "76.00",
-			 "available_credit": "300.00"},
+			 "d0_30": "70.00", "d31_60": "1.00", "d61_90": "2.00", "d90_plus": "3.00", "total": "76.00"},
 			{"customer_id": 9, "location_id": null, "customer": "Bukayo Saka", "location": null,
-			 "billing_email": null, "phone": null, "credit_card": null,
-			 "d0_30": "99.00", "d31_60": "0.00", "d61_90": "0.00", "d90_plus": "0.00", "total": "99.00",
-			 "available_credit": "0.00"}
+			 "billing_email": null, "phone": null,
+			 "d0_30": "99.00", "d31_60": "0.00", "d61_90": "0.00", "d90_plus": "0.00", "total": "99.00"}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
 		"summary": {"count": 2, "d0_30": "169.00", "d31_60": "1.00", "d61_90": "2.00", "d90_plus": "3.00",
-			"total": "175.00", "available_credit": "300.00"},
+			"total": "175.00"},
 		"as_of": "2026-10-21"
 	}`, rec.Body.String())
 }
@@ -263,7 +259,7 @@ func TestAccountsAgingFiltersResponseJSONContract(t *testing.T) {
 	require.JSONEq(t, `{
 		"days": [30, 60, 90],
 		"service_types": [{"id": 2, "name": "Bi-Monthly Service"}, {"id": 1, "name": "Pool Cleaning"}],
-		"sort_keys": ["customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus", "available_credit"],
+		"sort_keys": ["customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus"],
 		"default_sort": {"key": "customer", "order": "asc"},
 		"limits": {"default": 50, "max": 200}
 	}`, rec.Body.String())

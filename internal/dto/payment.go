@@ -12,7 +12,7 @@ type PaymentResponse struct {
 	Status        string                `json:"status"`
 }
 
-// PaymentForResponse says what a payment was made for: an invoice (Label is its number) or a credit.
+// PaymentForResponse says what a payment was made for: an invoice (Label is its number).
 type PaymentForResponse struct {
 	Type      string `json:"type"`
 	InvoiceID *int64 `json:"invoice_id"`

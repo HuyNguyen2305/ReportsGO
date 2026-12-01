@@ -4,8 +4,7 @@ Read-only. Both endpoints are `GET` and live under `/api/v1/reports`. Every resp
 JSON and carries `Cache-Control: no-store` and an `X-Request-ID` header. Dates are `YYYY-MM-DD`; money is a
 decimal string with two places (`"65.00"`), never a JSON number.
 
-It works like the [Invoices](invoices.md), [Estimates](estimates.md), [Documents](documents.md),
-[Payments](payments.md) and [Credits](credits.md) reports, with three differences:
+It works like the [Invoices](invoices.md), [Estimates](estimates.md) and [Payments](payments.md) reports, with three differences:
 
 - **There is no default date range.** Recurring invoices are long-lived, so without `from` and `to` the report
   covers all of them (the other reports default to the current month).
@@ -23,8 +22,7 @@ It works like the [Invoices](invoices.md), [Estimates](estimates.md), [Documents
 ### Query parameters
 
 Anything not listed here is rejected (see [Strictness](#strictness)). That includes `lifecycle` and `method`, and
-the parameters of the other reports: `signature_status`, `service_id`, `tag_id`, `payment_term_id` and
-`document_type_id`.
+the parameters of the other reports: `service_id`.
 
 | Parameter | Type | Meaning | Default |
 |---|---|---|---|
@@ -143,7 +141,7 @@ well-formed `X-Request-ID` sent by the client is reused).
 | 504 | `timeout` | The request or its database query timed out. |
 
 ```http
-GET /api/v1/reports/recurring-invoices?status=paid&action=card&sort=credit_date&limit=0
+GET /api/v1/reports/recurring-invoices?status=paid&action=card&sort=bogus&limit=0
 X-Request-ID: demo-124
 
 HTTP/1.1 422 Unprocessable Entity

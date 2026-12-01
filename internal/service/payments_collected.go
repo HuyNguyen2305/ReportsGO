@@ -14,7 +14,6 @@ type PaymentsCollectedRepository interface {
 	// Page returns one page and, when withSummary is set, the totals of the whole filtered set, both read from
 	// one snapshot so the summary always describes the rows' set.
 	Page(ctx context.Context, q model.PaymentCollectedQuery, withSummary bool) (model.PaymentCollectedPage, error)
-	Staff(ctx context.Context) ([]model.StaffOption, error)
 }
 
 // PaymentsCollectedService implements the Payments Collected report.
@@ -71,18 +70,4 @@ func (s *PaymentsCollectedService) List(ctx context.Context, p ListPaymentsColle
 	}
 	res.Items = rows
 	return res, nil
-}
-
-// PaymentsCollectedFilterOptions are the choices offered by the report's filter dropdowns that come from data.
-type PaymentsCollectedFilterOptions struct {
-	Staff []model.StaffOption
-}
-
-// FilterOptions returns the staff members that can be filtered on.
-func (s *PaymentsCollectedService) FilterOptions(ctx context.Context) (*PaymentsCollectedFilterOptions, error) {
-	staff, err := s.repo.Staff(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load filter options: %w", err)
-	}
-	return &PaymentsCollectedFilterOptions{Staff: staff}, nil
 }

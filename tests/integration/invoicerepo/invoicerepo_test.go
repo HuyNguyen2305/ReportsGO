@@ -34,8 +34,8 @@ func newEnv(t *testing.T, withNulls bool) env {
 
 	if withNulls {
 		_, err := pool.Exec(ctx, `
-			INSERT INTO billing_documents (document_number, customer_id, document_date, total, discount, status)
-			SELECT 'N' || g, c.id, '2026-10-10', 10 * g, g, 'draft'
+			INSERT INTO billing_documents (document_number, customer_id, document_date, total, status)
+			SELECT 'N' || g, c.id, '2026-10-10', 10 * g, 'draft'
 			FROM generate_series(1, 3) g
 			JOIN customers c ON c.account_number = '63716'`)
 		require.NoError(t, err)
@@ -116,29 +116,20 @@ func TestListReturnsAllReportFields(t *testing.T) {
 	require.NotZero(t, r.CustomerID)
 	require.NotNil(t, r.Job)
 	require.Equal(t, "Blank Service 123 (S1 S2)", *r.Job)
-	require.Equal(t, "With each job", r.FrequencyLabel)
 	require.NotNil(t, r.BillingEmail)
 	require.Equal(t, "d@cm.co", *r.BillingEmail)
 	require.Equal(t, day(2026, 10, 11), r.Date)
 	require.Equal(t, model.Money(15226), r.Total)
-	require.Equal(t, model.Money(0), r.Discount)
-	require.Equal(t, []string{"a", "b"}, r.Tags)
-	require.NotNil(t, r.PaymentTermsName)
-	require.Equal(t, "Net 30 Terms", *r.PaymentTermsName)
-	require.Contains(t, *r.PaymentTermsDescription, "30 days")
 	require.Equal(t, model.InvoicePaid, r.Status)
-	require.Equal(t, model.SignatureDraft, r.SignatureStatus)
 	require.Equal(t, "2026-10-11", r.SortValue)
 
 	f.Search = "85009"
 	rows = e.listAll(t, f, model.SortDate, true)
 	require.Len(t, rows, 1)
 	require.Equal(t, model.Money(14856), rows[0].Total)
-	require.Equal(t, model.Money(123), rows[0].Discount)
-	require.Empty(t, rows[0].Tags, "an invoice without tags has an empty list, not nil-vs-NULL trouble")
 }
 
-func TestListHandlesMissingJobEmailAndTerms(t *testing.T) {
+func TestListHandlesMissingJobAndEmail(t *testing.T) {
 	e := newEnv(t, true)
 	f := octoberActive()
 	f.Search = "N2"
@@ -148,16 +139,13 @@ func TestListHandlesMissingJobEmailAndTerms(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Nil(t, rows[0].Job)
 	require.Nil(t, rows[0].BillingEmail)
-	require.Nil(t, rows[0].PaymentTermsName)
-	require.Nil(t, rows[0].PaymentTermsDescription)
 }
 
 // sortCast is how each sort key's text value is compared; it mirrors the repository's sort table.
 var sortCast = map[model.InvoiceSortKey]string{
 	model.SortAccountNumber: "text", model.SortInvoiceNumber: "text", model.SortCustomer: "text",
 	model.SortJob: "text", model.SortBillingEmail: "text", model.SortDate: "date",
-	model.SortTotal: "numeric", model.SortDiscount: "numeric", model.SortStatus: "text",
-	model.SortSignatureStatus: "text", model.SortPaymentTerms: "text",
+	model.SortTotal: "numeric", model.SortStatus: "text",
 }
 
 // compare asks Postgres to order two sort values, so text keys use the same collation as ORDER BY.
@@ -200,7 +188,7 @@ func TestEverySortKeyOrdersCorrectlyInBothDirections(t *testing.T) {
 						}
 					}
 				}
-				if key == model.SortDate || key == model.SortStatus || key == model.SortSignatureStatus {
+				if key == model.SortDate || key == model.SortStatus {
 					require.Positive(t, ties, "this key should have tied values in the data, or the tie-break goes untested")
 				}
 			})
@@ -256,18 +244,6 @@ func TestListFilters(t *testing.T) {
 	for _, s := range serviceTypes {
 		serviceID[s.Name] = s.ID
 	}
-	tags, err := e.repo.Tags(ctx)
-	require.NoError(t, err)
-	tagID := map[string]int64{}
-	for _, tg := range tags {
-		tagID[tg.Name] = tg.ID
-	}
-	terms, err := e.repo.PaymentTerms(ctx)
-	require.NoError(t, err)
-	termID := map[string]int64{}
-	for _, p := range terms {
-		termID[p.Name] = p.ID
-	}
 
 	// Invoices by customer: the report's "Job" and service filter follow each customer's latest job.
 	saliba := []string{"84936", "84942", "85007", "84937", "85000", "84985", "84979", "84975", "85031"}
@@ -303,28 +279,12 @@ func TestListFilters(t *testing.T) {
 			f.Statuses = []model.InvoiceStatus{model.InvoiceSent, model.InvoiceVoid}
 		}), []string{"85031", "85032", "85033", "85007"}},
 
-		{"signature signed", with(func(f *model.InvoiceFilter) { f.SignatureStatus = []model.SignatureStatus{model.SignatureSigned} }),
-			[]string{"85032"}},
-		{"signature pending or signed", with(func(f *model.InvoiceFilter) {
-			f.SignatureStatus = []model.SignatureStatus{model.SignaturePending, model.SignatureSigned}
-		}), []string{"85031", "85032"}},
-		{"signature declined matches nothing", with(func(f *model.InvoiceFilter) {
-			f.SignatureStatus = []model.SignatureStatus{model.SignatureDeclined}
-		}), nil},
-
 		{"service Bi-Monthly", with(func(f *model.InvoiceFilter) { f.ServiceTypeIDs = []int64{serviceID["Bi-Monthly Service"]} }),
 			concat(saliba, aaa1)},
 		{"service Blank", with(func(f *model.InvoiceFilter) { f.ServiceTypeIDs = []int64{serviceID["Blank Service 123"]} }), fLast},
 		{"service Blank or Initial", with(func(f *model.InvoiceFilter) {
 			f.ServiceTypeIDs = []int64{serviceID["Blank Service 123"], serviceID["Initial Service"]}
 		}), concat(fLast, saka)},
-
-		{"tag a", with(func(f *model.InvoiceFilter) { f.TagIDs = []int64{tagID["a"]} }), []string{"85030", "85028", "85005"}},
-		{"tag c", with(func(f *model.InvoiceFilter) { f.TagIDs = []int64{tagID["c"]} }), []string{"85030", "85028"}},
-		{"tags b or c is any-of, no duplicates", with(func(f *model.InvoiceFilter) { f.TagIDs = []int64{tagID["b"], tagID["c"]} }),
-			[]string{"85030", "85028", "85005"}},
-
-		{"terms Net 30", with(func(f *model.InvoiceFilter) { f.PaymentTermIDs = []int64{termID["Net 30 Terms"]} }), []string{"85005"}},
 
 		{"single day is inclusive at both ends", with(func(f *model.InvoiceFilter) {
 			f.DateFrom, f.DateTo = day(2026, 10, 12), day(2026, 10, 12)
@@ -339,7 +299,6 @@ func TestListFilters(t *testing.T) {
 			f.DateFrom, f.DateTo = day(2025, 1, 1), day(2025, 12, 31)
 		}), nil},
 
-		{"archived tab", with(func(f *model.InvoiceFilter) { f.Lifecycle = model.LifecycleArchived }), []string{"85034"}},
 		{"deleted tab", with(func(f *model.InvoiceFilter) { f.Lifecycle = model.LifecycleDeleted }), []string{"85035"}},
 
 		{"search invoice number", with(func(f *model.InvoiceFilter) { f.Search = "85030" }), []string{"85030"}},
@@ -356,10 +315,6 @@ func TestListFilters(t *testing.T) {
 		{"backslash is literal", with(func(f *model.InvoiceFilter) { f.Search = `\` }), nil},
 		{"sql text is just text", with(func(f *model.InvoiceFilter) { f.Search = `'; DROP TABLE invoices; --` }), nil},
 
-		{"combination: paid and Net 30", with(func(f *model.InvoiceFilter) {
-			f.Statuses = []model.InvoiceStatus{model.InvoicePaid}
-			f.PaymentTermIDs = []int64{termID["Net 30 Terms"]}
-		}), []string{"85005"}},
 		{"combination: search and status", with(func(f *model.InvoiceFilter) {
 			f.Search = "saliba"
 			f.Statuses = []model.InvoiceStatus{model.InvoicePaid}
@@ -385,19 +340,18 @@ func TestListFilters(t *testing.T) {
 	// the database is still intact after the hostile search above
 	var n int
 	require.NoError(t, e.pool.QueryRow(ctx, "SELECT count(*) FROM billing_documents WHERE parent_type = 'invoice'").Scan(&n))
-	require.Equal(t, 24, n)
+	require.Equal(t, 23, n)
 }
 
 func TestSummary(t *testing.T) {
 	e := newEnv(t, false)
 	ctx := context.Background()
 
-	t.Run("totals the whole filtered set, with outstanding of $214.00", func(t *testing.T) {
+	t.Run("totals the whole filtered set, with outstanding of $264.00", func(t *testing.T) {
 		rows := e.listAll(t, octoberActive(), model.SortDate, true)
-		var wantTotal, wantDiscount model.Money
+		var wantTotal model.Money
 		for _, r := range rows {
 			wantTotal += r.Total
-			wantDiscount += r.Discount
 		}
 
 		s, err := pageSummary(ctx, e.repo, octoberActive())
@@ -405,10 +359,8 @@ func TestSummary(t *testing.T) {
 
 		require.EqualValues(t, 21, s.Count)
 		require.Equal(t, wantTotal, s.Total, "must equal the sum of the listed rows")
-		require.Equal(t, wantDiscount, s.Discount)
-		require.Equal(t, model.Money(123), s.Discount)
-		require.Equal(t, model.Money(21400), s.Outstanding, "95.00 + (100.00 - 30.00 - 50.00 credit) + 99.00")
-		require.Equal(t, "214.00", s.Outstanding.String())
+		require.Equal(t, model.Money(26400), s.Outstanding, "95.00 + (100.00 - 30.00) + 99.00")
+		require.Equal(t, "264.00", s.Outstanding.String())
 	})
 
 	t.Run("follows the filters", func(t *testing.T) {
@@ -419,12 +371,11 @@ func TestSummary(t *testing.T) {
 			wantTotal   model.Money
 			wantOutstan model.Money
 		}{
-			{"sent only", func(f *model.InvoiceFilter) { f.Statuses = []model.InvoiceStatus{model.InvoiceSent} }, 3, 29400, 21400},
+			{"sent only", func(f *model.InvoiceFilter) { f.Statuses = []model.InvoiceStatus{model.InvoiceSent} }, 3, 29400, 26400},
 			{"paid has nothing outstanding", func(f *model.InvoiceFilter) { f.Statuses = []model.InvoiceStatus{model.InvoicePaid} }, 9, 0, 0},
-			{"one sent invoice", func(f *model.InvoiceFilter) { f.Search = "85032" }, 1, 10000, 2000},
+			{"one sent invoice", func(f *model.InvoiceFilter) { f.Search = "85032" }, 1, 10000, 7000},
 			{"draft invoices are not outstanding", func(f *model.InvoiceFilter) { f.Statuses = []model.InvoiceStatus{model.InvoiceDraft} }, 8, 0, 0},
 			{"empty result", func(f *model.InvoiceFilter) { f.Search = "zzz-nothing" }, 0, 0, 0},
-			{"archived tab", func(f *model.InvoiceFilter) { f.Lifecycle = model.LifecycleArchived }, 1, 4000, 0},
 			{"deleted tab", func(f *model.InvoiceFilter) { f.Lifecycle = model.LifecycleDeleted }, 1, 2500, 0},
 		}
 		for _, tt := range tests {
@@ -460,7 +411,6 @@ func TestSummary(t *testing.T) {
 
 		require.Equal(t, all.Count, live.Count+void.Count)
 		require.Equal(t, all.Total, live.Total+void.Total, "the default total counts the void invoice")
-		require.Equal(t, all.Discount, live.Discount+void.Discount)
 		require.Equal(t, all.Outstanding, live.Outstanding, "void invoices are never outstanding")
 	})
 
@@ -478,35 +428,13 @@ func TestSummary(t *testing.T) {
 			SELECT customer_id, id, 'cash', %s FROM billing_documents WHERE parent_type = 'invoice' AND document_number = '85033'`
 
 		exec(fmt.Sprintf(base, `50, '2026-10-19', 'paid', now()`)) // deleted payment: ignored
-		require.Equal(t, model.Money(21400), outstanding())
+		require.Equal(t, model.Money(26400), outstanding())
 
 		exec(fmt.Sprintf(base, `20, '2026-10-19', 'pending', NULL`)) // not settled: ignored
-		require.Equal(t, model.Money(21400), outstanding())
+		require.Equal(t, model.Money(26400), outstanding())
 
 		exec(fmt.Sprintf(base, `200, '2026-10-19', 'paid', NULL`)) // overpayment: balance floors at zero
-		require.Equal(t, model.Money(11500), outstanding(), "95.00 + 20.00 + 0.00, never negative")
-	})
-
-	t.Run("only credit that was paid for reduces the outstanding balance", func(t *testing.T) {
-		before, err := pageSummary(ctx, e.repo, octoberActive())
-		require.NoError(t, err)
-
-		// a 40.00 credit whose only payment was refunded, applied to invoice 85031
-		_, err = e.pool.Exec(ctx, `WITH cr AS (
-				INSERT INTO credits (customer_id, amount, method_type, method_detail, credit_date)
-				SELECT customer_id, 40, 'cash', '', '2026-10-20' FROM billing_documents
-				WHERE parent_type = 'invoice' AND document_number = '85031' RETURNING id, customer_id),
-			pay AS (
-				INSERT INTO payments (customer_id, credit_id, method_type, amount, payment_date, status)
-				SELECT customer_id, id, 'cash', 40, '2026-10-20', 'refunded' FROM cr)
-			INSERT INTO credit_applications (credit_id, invoice_id, amount, applied_on)
-			SELECT cr.id, i.id, 40, '2026-10-21' FROM cr, billing_documents i
-			WHERE i.parent_type = 'invoice' AND i.document_number = '85031'`)
-		require.NoError(t, err)
-
-		after, err := pageSummary(ctx, e.repo, octoberActive())
-		require.NoError(t, err)
-		require.Equal(t, before.Outstanding, after.Outstanding, "a refunded credit pays nothing")
+		require.Equal(t, model.Money(16500), outstanding(), "95.00 + 70.00 + 0.00, never negative")
 	})
 }
 
@@ -522,18 +450,6 @@ func TestLookups(t *testing.T) {
 		names[i] = s.Name
 	}
 	require.Equal(t, []string{"Bi-Monthly Service", "Blank Service 123", "Call Back Service", "Full service", "Initial Service"}, names)
-
-	tags, err := e.repo.Tags(ctx)
-	require.NoError(t, err)
-	require.Len(t, tags, 3)
-	require.Equal(t, []string{"a", "b", "c"}, []string{tags[0].Name, tags[1].Name, tags[2].Name})
-
-	terms, err := e.repo.PaymentTerms(ctx)
-	require.NoError(t, err)
-	require.Len(t, terms, 2)
-	require.Equal(t, "Due on receipt", terms[0].Name)
-	require.Equal(t, "Payment is due on receipt.", terms[0].Description)
-	require.Equal(t, "Net 30 Terms", terms[1].Name)
 }
 
 func TestRepositoryWorksInsideATransaction(t *testing.T) {
@@ -684,7 +600,7 @@ func TestEstimatesNeverAppearInInvoiceResults(t *testing.T) {
 
 	var estimates int
 	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM billing_documents
-		WHERE parent_type = 'estimate' AND deleted_at IS NULL AND archived_at IS NULL
+		WHERE parent_type = 'estimate' AND deleted_at IS NULL
 		  AND document_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&estimates))
 	require.Positive(t, estimates, "the seed has October estimates, so this test is meaningful")
 

@@ -101,7 +101,7 @@ func TestListRejectsACursorFromAnotherSort(t *testing.T) {
 }
 
 func TestListSummary(t *testing.T) {
-	summary := model.InvoiceSummary{Count: 21, Total: 242840, Discount: 123, Outstanding: 26400}
+	summary := model.InvoiceSummary{Count: 21, Total: 242840, Outstanding: 26400}
 
 	t.Run("requested with the page query on the first page", func(t *testing.T) {
 		repo := servicemocks.NewMockInvoiceRepository(t)
@@ -218,19 +218,15 @@ func TestNewInvoiceServiceWithoutClockUsesTheRealOne(t *testing.T) {
 
 func TestFilterOptions(t *testing.T) {
 	serviceTypes := []model.ServiceType{{ID: 1, Name: "Bi-Monthly Service"}}
-	tags := []model.InvoiceTag{{ID: 2, Name: "a"}}
-	terms := []model.PaymentTerm{{ID: 3, Name: "Net 30 Terms", Description: "30 days"}}
 
-	t.Run("returns all three lists", func(t *testing.T) {
+	t.Run("returns the service types", func(t *testing.T) {
 		repo := servicemocks.NewMockInvoiceRepository(t)
 		repo.EXPECT().ServiceTypes(mock.Anything).Return(serviceTypes, nil).Once()
-		repo.EXPECT().Tags(mock.Anything).Return(tags, nil).Once()
-		repo.EXPECT().PaymentTerms(mock.Anything).Return(terms, nil).Once()
 
 		got, err := service.NewInvoiceService(repo, nil).FilterOptions(context.Background())
 
 		require.NoError(t, err)
-		require.Equal(t, &service.InvoiceFilterOptions{ServiceTypes: serviceTypes, Tags: tags, PaymentTerms: terms}, got)
+		require.Equal(t, &service.InvoiceFilterOptions{ServiceTypes: serviceTypes}, got)
 	})
 
 	tests := []struct {
@@ -239,15 +235,6 @@ func TestFilterOptions(t *testing.T) {
 	}{
 		{"service types fail", func(r *servicemocks.MockInvoiceRepository) {
 			r.EXPECT().ServiceTypes(mock.Anything).Return(nil, errBoom).Once()
-		}},
-		{"tags fail", func(r *servicemocks.MockInvoiceRepository) {
-			r.EXPECT().ServiceTypes(mock.Anything).Return(serviceTypes, nil).Once()
-			r.EXPECT().Tags(mock.Anything).Return(nil, errBoom).Once()
-		}},
-		{"payment terms fail", func(r *servicemocks.MockInvoiceRepository) {
-			r.EXPECT().ServiceTypes(mock.Anything).Return(serviceTypes, nil).Once()
-			r.EXPECT().Tags(mock.Anything).Return(tags, nil).Once()
-			r.EXPECT().PaymentTerms(mock.Anything).Return(nil, errBoom).Once()
 		}},
 	}
 	for _, tt := range tests {

@@ -13,47 +13,31 @@ packages:
     interfaces:
       InvoiceRepository:
       EstimateRepository:
-      DocumentRepository:
       PaymentRepository:
-      CreditRepository:
       RecurringRepository:
       JobRepository:
       CustomerRepository:
       TotalSalesRepository:
       PaymentsCollectedRepository:
-      SalesTaxRepository:
       AccountsAgingRepository:
       NoActiveJobsRepository:
       ServiceLookupRepository:
       SalesBreakdownRepository:
-      MaterialUseRepository:
-      SystemEmailRepository:
-      InboundLeadRepository:
-      OnlineBookingRepository:
-      DeviceTrackingRepository:
   reportsgo/internal/handler:
     interfaces:
       Pinger:
       InvoiceService:
       EstimateService:
-      DocumentService:
       PaymentService:
-      CreditService:
       RecurringService:
       JobService:
       CustomerService:
       TotalSalesService:
       PaymentsCollectedService:
-      SalesTaxService:
       AccountsAgingService:
       NoActiveJobsService:
       ServiceLookupService:
       SalesBreakdownService:
-      MaterialUseService:
-      SystemEmailService:
-      InboundLeadService:
-      OnlineBookingService:
-      DeviceTrackingService:
   github.com/jackc/pgx/v5:
     interfaces:
       Tx:

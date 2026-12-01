@@ -111,18 +111,16 @@ func TestEstimateListDateRange(t *testing.T) {
 
 func TestEstimateListNormalizesFilters(t *testing.T) {
 	q, _ := runEstimates(t, service.ListEstimatesParams{
-		Lifecycle:       " ARCHIVED ",
-		Status:          []string{"Accepted", " sent ", "", "accepted"},
-		SignatureStatus: []string{"SIGNED", " signed "},
-		Search:          "  Saliba  ",
-		Sort:            " Phone ",
-		Order:           "ASC",
-		Limit:           " 25 ",
+		Lifecycle: " DELETED ",
+		Status:    []string{"Accepted", " sent ", "", "accepted"},
+		Search:    "  Saliba  ",
+		Sort:      " Phone ",
+		Order:     "ASC",
+		Limit:     " 25 ",
 	}, nil)
 
-	require.Equal(t, model.LifecycleArchived, q.Filter.Lifecycle)
+	require.Equal(t, model.LifecycleDeleted, q.Filter.Lifecycle)
 	require.Equal(t, []model.EstimateStatus{model.EstimateAccepted, model.EstimateSent}, q.Filter.Statuses, "trimmed, lower-cased, de-duplicated, blanks dropped")
-	require.Equal(t, []model.SignatureStatus{model.SignatureSigned}, q.Filter.SignatureStatus)
 	require.Equal(t, "Saliba", q.Filter.Search, "trimmed, case kept")
 	require.Equal(t, model.EstimateSort{Key: model.EstimateSortPhone}, q.Sort)
 	require.Equal(t, 25, q.Limit)
@@ -138,7 +136,7 @@ func TestEstimateListSortDefaults(t *testing.T) {
 		{"only order asc", "", "asc", model.EstimateSort{Key: model.EstimateSortDate}},
 		{"only order desc", "", "desc", model.EstimateSort{Key: model.EstimateSortDate, Desc: true}},
 		{"only a key: ascending", "total", "", model.EstimateSort{Key: model.EstimateSortTotal}},
-		{"key and order", "created_by", "desc", model.EstimateSort{Key: model.EstimateSortCreatedBy, Desc: true}},
+		{"key and order", "customer", "desc", model.EstimateSort{Key: model.EstimateSortCustomer, Desc: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,13 +183,12 @@ func TestEstimateListRejectsInvalidInputPerField(t *testing.T) {
 		{"to not a date", service.ListEstimatesParams{To: "soon"}, "to", "YYYY-MM-DD"},
 		{"to before from", service.ListEstimatesParams{From: "2026-10-10", To: "2026-10-09"}, "to", "must not be before from"},
 
-		{"lifecycle unknown", service.ListEstimatesParams{Lifecycle: "everything"}, "lifecycle", "active, archived, deleted"},
+		{"lifecycle unknown", service.ListEstimatesParams{Lifecycle: "everything"}, "lifecycle", "active, deleted"},
 
 		{"status unknown", service.ListEstimatesParams{Status: []string{"sent", "overdue"}}, "status", "draft, sent, accepted, declined"},
 		{"invoice-only status paid", service.ListEstimatesParams{Status: []string{"paid"}}, "status", "draft, sent, accepted, declined"},
 		{"invoice-only status void", service.ListEstimatesParams{Status: []string{"void"}}, "status", "draft, sent, accepted, declined"},
 		{"status too many", service.ListEstimatesParams{Status: manyStatuses}, "status", "at most 10 values"},
-		{"signature status unknown", service.ListEstimatesParams{SignatureStatus: []string{"maybe"}}, "signature_status", "draft, pending, signed, declined"},
 
 		{"search with NUL", service.ListEstimatesParams{Search: "abc\x00def"}, "q", "NUL"},
 		{"search invalid UTF-8", service.ListEstimatesParams{Search: "abc\xff"}, "q", "UTF-8"},
@@ -227,7 +224,6 @@ func TestEstimateListDoesNotAcceptInvoiceSpecificValues(t *testing.T) {
 	got := rejectsEstimate(t, service.ListEstimatesParams{Sort: "discount"})
 	require.NotContains(t, got["sort"], "discount")
 	require.Contains(t, got["sort"], "phone")
-	require.Contains(t, got["sort"], "created_by")
 
 	got = rejectsEstimate(t, service.ListEstimatesParams{Status: []string{"paid"}})
 	require.NotContains(t, got["status"], "paid")
@@ -235,11 +231,11 @@ func TestEstimateListDoesNotAcceptInvoiceSpecificValues(t *testing.T) {
 
 func TestEstimateListReportsEveryProblemTogether(t *testing.T) {
 	got := rejectsEstimate(t, service.ListEstimatesParams{
-		From: "x", To: "y", Lifecycle: "z", Status: []string{"paid"}, SignatureStatus: []string{"q"},
+		From: "x", To: "y", Lifecycle: "z", Status: []string{"paid"},
 		Search: strings.Repeat("a", 101), Sort: "discount", Order: "up", Limit: "0",
 	})
 
-	require.ElementsMatch(t, []string{"from", "to", "lifecycle", "status", "signature_status", "q", "sort", "order", "limit"}, keys(got))
+	require.ElementsMatch(t, []string{"from", "to", "lifecycle", "status", "q", "sort", "order", "limit"}, keys(got))
 }
 
 func TestEstimateListChecksTheCursorAgainstTheRequestedSort(t *testing.T) {

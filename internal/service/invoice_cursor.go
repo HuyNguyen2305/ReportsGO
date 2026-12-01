@@ -21,7 +21,7 @@ func invoiceValueKind(key model.InvoiceSortKey) valueKind {
 	switch key {
 	case model.SortDate:
 		return kindDate
-	case model.SortTotal, model.SortDiscount:
+	case model.SortTotal:
 		return kindMoney
 	default:
 		return kindText

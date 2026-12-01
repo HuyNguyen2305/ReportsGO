@@ -20,12 +20,11 @@ func defaultEstimateQuery() model.EstimateQuery {
 
 func fullEstimateFilter() model.EstimateFilter {
 	return model.EstimateFilter{
-		DateFrom:        day(2026, 10, 1),
-		DateTo:          day(2026, 10, 31),
-		Lifecycle:       model.LifecycleActive,
-		Statuses:        []model.EstimateStatus{model.EstimateAccepted, model.EstimateSent},
-		SignatureStatus: []model.SignatureStatus{model.SignatureSigned},
-		Search:          "saliba",
+		DateFrom:  day(2026, 10, 1),
+		DateTo:    day(2026, 10, 31),
+		Lifecycle: model.LifecycleActive,
+		Statuses:  []model.EstimateStatus{model.EstimateAccepted, model.EstimateSent},
+		Search:    "saliba",
 	}
 }
 
@@ -37,7 +36,7 @@ func TestBuildEstimateListQueryDefault(t *testing.T) {
 	require.Contains(t, stmt.SQL, "e.parent_type = 'estimate'")
 	require.NotContains(t, stmt.SQL, "'invoice'")
 	require.Contains(t, stmt.SQL, "ORDER BY e.document_date DESC, e.id DESC")
-	require.Contains(t, stmt.SQL, "e.deleted_at IS NULL AND e.archived_at IS NULL")
+	require.Contains(t, stmt.SQL, "e.deleted_at IS NULL")
 	require.Contains(t, stmt.SQL, "LIMIT $1")
 	require.Equal(t, []any{51}, stmt.Args, "one extra row is fetched to detect another page")
 	requirePlaceholdersMatchArgs(t, stmt)
@@ -45,16 +44,14 @@ func TestBuildEstimateListQueryDefault(t *testing.T) {
 
 func TestBuildEstimateListQueryEverySortKeyAndDirection(t *testing.T) {
 	wantExpr := map[model.EstimateSortKey]struct{ expr, cast string }{
-		model.EstimateSortAccountNumber:   {"c.account_number", "text"},
-		model.EstimateSortNumber:          {"e.document_number", "text"},
-		model.EstimateSortCustomer:        {"lower(c.display_name)", "text"},
-		model.EstimateSortPhone:           {"coalesce(ph.number, '')", "text"},
-		model.EstimateSortBillingEmail:    {"lower(coalesce(e.billing_email, ''))", "text"},
-		model.EstimateSortCreatedBy:       {"lower(coalesce(u.full_name, ''))", "text"},
-		model.EstimateSortDate:            {"e.document_date", "date"},
-		model.EstimateSortTotal:           {"e.total", "numeric"},
-		model.EstimateSortStatus:          {"e.status::text", "text"},
-		model.EstimateSortSignatureStatus: {"e.signature_status::text", "text"},
+		model.EstimateSortAccountNumber: {"c.account_number", "text"},
+		model.EstimateSortNumber:        {"e.document_number", "text"},
+		model.EstimateSortCustomer:      {"lower(c.display_name)", "text"},
+		model.EstimateSortPhone:         {"coalesce(ph.number, '')", "text"},
+		model.EstimateSortBillingEmail:  {"lower(coalesce(e.billing_email, ''))", "text"},
+		model.EstimateSortDate:          {"e.document_date", "date"},
+		model.EstimateSortTotal:         {"e.total", "numeric"},
+		model.EstimateSortStatus:        {"e.status::text", "text"},
 	}
 	require.Len(t, wantExpr, len(model.EstimateSortKeys), "every key must be covered by this test")
 
@@ -97,7 +94,6 @@ func TestBuildEstimateListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 		day(2026, 10, 1),
 		day(2026, 10, 31),
 		[]string{"accepted", "sent"},
-		[]string{"signed"},
 		"%saliba%",
 		"2026-10-12",
 		int64(9),
@@ -108,13 +104,12 @@ func TestBuildEstimateListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 		"e.document_date >= $1::date",
 		"e.document_date <= $2::date",
 		"e.status::text = ANY($3::text[])",
-		"e.signature_status::text = ANY($4::text[])",
-		"e.document_number ILIKE $5",
-		"c.account_number ILIKE $5",
-		"c.display_name ILIKE $5",
-		"e.billing_email ILIKE $5",
-		"(($6::text)::date, $7::bigint)",
-		"LIMIT $8",
+		"e.document_number ILIKE $4",
+		"c.account_number ILIKE $4",
+		"c.display_name ILIKE $4",
+		"e.billing_email ILIKE $4",
+		"(($5::text)::date, $6::bigint)",
+		"LIMIT $7",
 	} {
 		require.Contains(t, stmt.SQL, want)
 	}
@@ -136,9 +131,8 @@ func TestBuildEstimateListQueryLifecycleTabs(t *testing.T) {
 		lifecycle model.Lifecycle
 		want      string
 	}{
-		{model.LifecycleActive, "e.deleted_at IS NULL AND e.archived_at IS NULL"},
-		{"", "e.deleted_at IS NULL AND e.archived_at IS NULL"},
-		{model.LifecycleArchived, "e.deleted_at IS NULL AND e.archived_at IS NOT NULL"},
+		{model.LifecycleActive, "e.deleted_at IS NULL"},
+		{"", "e.deleted_at IS NULL"},
 		{model.LifecycleDeleted, "e.deleted_at IS NOT NULL"},
 	}
 	for _, tt := range tests {
@@ -199,7 +193,6 @@ func TestBuildEstimateListQueryNeverPutsCallerTextInSQL(t *testing.T) {
 	q := defaultEstimateQuery()
 	q.Filter.Search = hostile
 	q.Filter.Statuses = []model.EstimateStatus{model.EstimateStatus(hostile)}
-	q.Filter.SignatureStatus = []model.SignatureStatus{model.SignatureStatus(hostile)}
 	q.After = &model.EstimateCursor{SortValue: hostile, ID: 1}
 
 	stmt, err := repository.BuildEstimateListQuery(q)

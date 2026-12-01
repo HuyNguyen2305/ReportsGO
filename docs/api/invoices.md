@@ -18,14 +18,11 @@ Anything not listed here is rejected (see [Strictness](#strictness)).
 | Parameter | Type | Meaning | Default |
 |---|---|---|---|
 | `from`, `to` | `YYYY-MM-DD` | Inclusive invoice date range. If **both** are missing the range is the current calendar month (in the server's `APP_TIMEZONE`, UTC by default). If only one is sent, the other end is open. `to` must not be before `from`. | current month |
-| `lifecycle` | `active` \| `archived` \| `deleted` | The Active / Archived / Deleted tab. | `active` |
+| `lifecycle` | `active` \| `deleted` | The Active / Deleted tab. | `active` |
 | `status` | multi | `draft`, `sent`, `paid`, `void` | all |
-| `signature_status` | multi | `draft`, `pending`, `signed`, `declined` | all |
 | `service_id` | multi | Service type ids (from `/filters`). Matches the service of the invoice's job. | all |
-| `tag_id` | multi | Tag ids. An invoice matches if it has **any** of them. | all |
-| `payment_term_id` | multi | Payment terms ids. | all |
 | `q` | text | Case-insensitive substring search over invoice number, account number, customer name and billing email. `%`, `_` and `\` are matched literally. At most 100 characters. | none |
-| `sort` | key | `account_number`, `invoice_number`, `customer`, `job`, `billing_email`, `date`, `total`, `discount`, `status`, `signature_status`, `payment_terms` | `date` |
+| `sort` | key | `account_number`, `invoice_number`, `customer`, `job`, `billing_email`, `date`, `total`, `status` | `date` |
 | `order` | `asc` \| `desc` | Sort direction. With neither `sort` nor `order`: newest first (`date` descending). With `sort` but no `order`: ascending. | see left |
 | `limit` | integer 1 to 200 | Page size. Out of range is an error, not clamped. | 50 |
 | `cursor` | opaque | `page.next_cursor` from the previous response. Must be used with the same `sort` and `order`. | first page |
@@ -47,33 +44,27 @@ Number columns are identifiers, not quantities: `account_number` and `invoice_nu
       "account_number": "5001",
       "customer": { "id": 11, "name": "William Saliba" },
       "job": "Bi-Monthly Service (West Loop 1604 South)",
-      "frequency": "Weekly",
       "billing_email": "williamsaliba@yopmail.com",
       "date": "2026-10-26",
       "total": "65.00",
-      "discount": "0.00",
-      "tags": [],
-      "payment_terms": { "name": "Due on receipt", "description": "Payment is due on receipt." },
-      "status": "draft",
-      "signature_status": "draft"
+      "status": "draft"
     }
   ],
   "page": { "limit": 2, "has_more": true, "next_cursor": "eyJrIjoiZGF0ZSIsImQiOnRydWUsInYiOiIyMDI2LTEwLTIyIiwiaWQiOjI0fQ" },
-  "summary": { "count": 21, "total": "1741.06", "discount": "1.23", "outstanding": "264.00" },
+  "summary": { "count": 21, "total": "1741.06", "outstanding": "264.00" },
   "range": { "from": "2026-10-01", "to": "2026-10-31" }
 }
 ```
 
-- `job`, `billing_email` and `payment_terms` are `null` when the invoice has none; `tags` is always an array.
+- `job` and `billing_email` are `null` when the invoice has none.
   An invoice whose job was deleted still shows that job and still matches the `service_id` filter: the invoice
   keeps referring to it.
 - `summary` totals the **whole filtered set**, not just this page, and is only present on the **first page**
   (when no `cursor` is sent). It is `null` on later pages.
-  `total` and `discount` include every invoice in the filtered set, void and draft invoices too; add
+  `total` includes every invoice in the filtered set, void and draft invoices too; add
   `status=sent,paid` (or another `status` filter) to leave them out.
-  `outstanding` is the unpaid balance (`total` minus paid payments and minus the credit applied to the invoice,
-  never below zero) of the filtered invoices whose status is `sent`. Credit counts only when it was paid for (it has
-  a paid, not deleted payment), as in [Total Sales](total-sales.md) and [Accounts Aging](accounts-aging.md).
+  `outstanding` is the unpaid balance (`total` minus paid, not deleted payments, never below zero) of the filtered
+  invoices whose status is `sent`, as in [Total Sales](total-sales.md) and [Accounts Aging](accounts-aging.md).
 - `range` is the date range actually applied, so a client can show the defaulted month. An open end is `null`.
 - `page.next_cursor` is `null` and `has_more` is `false` on the last page.
 
@@ -113,7 +104,7 @@ HTTP/1.1 422 Unprocessable Entity
     "request_id": "demo-123",
     "details": [
       { "field": "status", "message": "must be one of: draft, sent, paid, void" },
-      { "field": "sort", "message": "must be one of: account_number, invoice_number, customer, job, billing_email, date, total, discount, status, signature_status, payment_terms" },
+      { "field": "sort", "message": "must be one of: account_number, invoice_number, customer, job, billing_email, date, total, status" },
       { "field": "limit", "message": "must be a whole number between 1 and 200" }
     ]
   }
@@ -128,18 +119,14 @@ value is validated; fix them, and any remaining value errors are reported next.
 
 ## `GET /api/v1/reports/invoices/filters`
 
-Everything needed to build the filter controls. Use the returned ids for `service_id`, `tag_id` and
-`payment_term_id`; the static lists and limits mean the frontend never has to hard-code them.
+Everything needed to build the filter controls. Use the returned ids for `service_id`; the static lists and limits mean the frontend never has to hard-code them.
 
 ```json
 {
   "service_types": [ { "id": 1, "name": "Bi-Monthly Service" } ],
-  "tags": [ { "id": 1, "name": "a" } ],
-  "payment_terms": [ { "id": 1, "name": "Due on receipt", "description": "Payment is due on receipt." } ],
   "statuses": ["draft", "sent", "paid", "void"],
-  "signature_statuses": ["draft", "pending", "signed", "declined"],
-  "lifecycles": ["active", "archived", "deleted"],
-  "sort_keys": ["account_number", "invoice_number", "customer", "job", "billing_email", "date", "total", "discount", "status", "signature_status", "payment_terms"],
+  "lifecycles": ["active", "deleted"],
+  "sort_keys": ["account_number", "invoice_number", "customer", "job", "billing_email", "date", "total", "status"],
   "default_sort": { "key": "date", "order": "desc" },
   "limits": { "default": 50, "max": 200 }
 }
@@ -156,8 +143,8 @@ Browsers may call these endpoints from the origins listed in `CORS_ALLOWED_ORIGI
 # October, sent invoices, largest first, two per page
 curl.exe "http://localhost:8080/api/v1/reports/invoices?status=sent&sort=total&order=desc&limit=2"
 
-# Tag filter and search; note the URL-encoded @
-curl.exe "http://localhost:8080/api/v1/reports/invoices?tag_id=1,2&q=d%40cm.co"
+# Search; note the URL-encoded @
+curl.exe "http://localhost:8080/api/v1/reports/invoices?q=d%40cm.co"
 
 # Whole of September
 curl.exe "http://localhost:8080/api/v1/reports/invoices?from=2026-09-01&to=2026-09-30"

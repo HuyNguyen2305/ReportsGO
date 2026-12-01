@@ -17,7 +17,6 @@ var totalSaleSortValue = map[model.TotalSaleSortKey]string{
 	model.TotalSaleSortDate:          "2026-10-15",
 	model.TotalSaleSortStatus:        "partial",
 	model.TotalSaleSortAmount:        "1234.50",
-	model.TotalSaleSortWithoutTax:    "1121.00",
 }
 
 func TestTotalSaleCursorRoundTripForEveryKeyAndDirection(t *testing.T) {

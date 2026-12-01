@@ -5,10 +5,10 @@ JSON and carries `Cache-Control: no-store` and an `X-Request-ID` header. Dates a
 decimal string with two places (`"148.56"`), never a JSON number.
 
 It is a trimmed view of the [Invoices](invoices.md) report: the same invoices, with the columns Invoice, Customer,
-Date, Status, Amount and W/O Tax, and a total at the foot.
+Date, Status and Amount, and a total at the foot.
 
-**What counts as a sale.** Invoices that were **sent or paid** and are neither archived nor deleted. Drafts, voids,
-archived and deleted invoices, and estimates, are not sales, so there is no `lifecycle` parameter.
+**What counts as a sale.** Invoices that were **sent or paid** and are not deleted. Drafts, voids,
+deleted invoices and estimates are not sales, so there is no `lifecycle` parameter.
 
 | Endpoint | Purpose |
 |---|---|
@@ -19,7 +19,7 @@ archived and deleted invoices, and estimates, are not sales, so there is no `lif
 
 ### Query parameters
 
-Anything not listed here is rejected (see [Strictness](#strictness)). That includes `lifecycle`, `signature_status`,
+Anything not listed here is rejected (see [Strictness](#strictness)). That includes `lifecycle`,
 `service_id` and the parameters of the other reports.
 
 | Parameter | Type | Meaning | Default |
@@ -28,7 +28,7 @@ Anything not listed here is rejected (see [Strictness](#strictness)). That inclu
 | `status` | multi | `paid`, `partial`, `sent`; see [Status](#status) | all |
 | `customer_id` | multi | Customer ids. There is no list of customers in `/filters`; find ids with `q` first. | all |
 | `q` | text | Case-insensitive substring search over the invoice number, the account number and the customer name. `%`, `_` and `\` are matched literally. At most 100 characters. | none |
-| `sort` | key | `invoice_number`, `customer`, `date`, `status`, `amount`, `without_tax` | `date` |
+| `sort` | key | `invoice_number`, `customer`, `date`, `status`, `amount` | `date` |
 | `order` | `asc` \| `desc` | Sort direction. With neither `sort` nor `order`: newest first (`date` descending). With `sort` but no `order`: ascending. | see left |
 | `limit` | integer 1 to 200 | Page size. Out of range is an error, not clamped. | 50 |
 | `cursor` | opaque | `page.next_cursor` from the previous response. Must be used with the same `sort` and `order`. | first page |
@@ -38,21 +38,20 @@ Anything not listed here is rejected (see [Strictness](#strictness)). That inclu
 duplicates are ignored.
 
 `invoice_number` and `status` sort as text (so `100` comes before `9`, and `paid` before `partial` before `sent`);
-`amount` and `without_tax` sort numerically.
+`amount` sorts numerically.
 
 ### Status
 
-The status is derived from the invoice, its payments and the credit applied to it, so it has a value (`partial`) that invoices do not:
+The status is derived from the invoice and its payments, so it has a value (`partial`) that invoices do not:
 
 | Status | When |
 |---|---|
-| `paid` | The invoice is paid, or its payments and applied credit add up to at least its total. |
-| `partial` | Some payments or credit were applied, but they do not cover the total. |
-| `sent` | Nothing was paid or applied. |
+| `paid` | The invoice is paid, or its payments add up to at least its total. |
+| `partial` | Some payments were made, but they do not cover the total. |
+| `sent` | Nothing was paid. |
 
-Only payments that are **paid** and not deleted count; pending, failed and refunded payments do not. Credit applied to
-the invoice counts like a payment, but only if the credit itself was paid for (it has a paid, not deleted payment), as
-in [Accounts Aging](accounts-aging.md). An invoice whose status is `paid` is always `paid` here.
+Only payments that are **paid** and not deleted count; pending, failed and refunded payments do not. An invoice whose
+status is `paid` is always `paid` here.
 
 ### Response
 
@@ -65,8 +64,7 @@ in [Accounts Aging](accounts-aging.md). An invoice whose status is `paid` is alw
       "customer": { "id": 6, "name": "AAA1 ccc1" },
       "date": "2026-10-26",
       "status": "paid",
-      "amount": "13.64",
-      "without_tax": "12.40"
+      "amount": "13.64"
     },
     {
       "id": 80,
@@ -74,18 +72,16 @@ in [Accounts Aging](accounts-aging.md). An invoice whose status is `paid` is alw
       "customer": { "id": 6, "name": "AAA1 ccc1" },
       "date": "2026-10-26",
       "status": "partial",
-      "amount": "85.40",
-      "without_tax": "70.00"
+      "amount": "85.40"
     }
   ],
   "page": { "limit": 2, "has_more": true, "next_cursor": "eyJrIjoiZGF0ZSIsImQiOnRydWUsInYiOiIyMDI2LTEwLTI2IiwiaWQiOjgwfQ" },
-  "summary": { "count": 28, "amount": "2006.35", "without_tax": "1794.80" },
+  "summary": { "count": 28, "amount": "2006.35" },
   "range": { "from": "2026-10-01", "to": "2026-10-31" }
 }
 ```
 
-- `amount` is the invoice total. `without_tax` is the amount less the tax on the invoice's tax lines; an invoice with
-  no tax lines has `without_tax` equal to `amount`. Surcharges are not tax and stay in both figures.
+- `amount` is the invoice total.
 - `id` is the invoice id, the same as in the Invoices report.
 - `summary` totals the **whole filtered set**, not just this page, and is only present on the **first page** (when no
   `cursor` is sent); it is `null` on later pages. The rows and the totals are read from one database snapshot, so
@@ -99,7 +95,7 @@ An empty result keeps the same shape:
 {
   "data": [],
   "page": { "limit": 50, "has_more": false, "next_cursor": null },
-  "summary": { "count": 0, "amount": "0.00", "without_tax": "0.00" },
+  "summary": { "count": 0, "amount": "0.00" },
   "range": { "from": "2025-01-01", "to": "2025-01-31" }
 }
 ```
@@ -160,7 +156,7 @@ frontend never has to hard-code them. The customer filter has no list here; use 
 ```json
 {
   "statuses": ["paid", "partial", "sent"],
-  "sort_keys": ["invoice_number", "customer", "date", "status", "amount", "without_tax"],
+  "sort_keys": ["invoice_number", "customer", "date", "status", "amount"],
   "default_sort": { "key": "date", "order": "desc" },
   "limits": { "default": 50, "max": 200 }
 }

@@ -155,12 +155,6 @@ func (v *validator) ids(field string, raw []string) []int64 {
 	return v.parseIDs(field, raw, false)
 }
 
-// signedIDs is ids for a filter that also takes negative ids, such as the tag grouping of the sales breakdown, where an
-// invoice-only tag has the negated id of its invoice tag. Zero is never an id.
-func (v *validator) signedIDs(field string, raw []string) []int64 {
-	return v.parseIDs(field, raw, true)
-}
-
 func (v *validator) parseIDs(field string, raw []string, allowNegative bool) []int64 {
 	if len(raw) > MaxIDsPerFilter {
 		v.add(field, fmt.Sprintf("must have at most %d values", MaxIDsPerFilter))

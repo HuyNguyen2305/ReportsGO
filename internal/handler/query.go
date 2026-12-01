@@ -73,3 +73,7 @@ func truncate(s string, n int) string {
 	}
 	return s
 }
+
+// timestampLayout is how report timestamps are written: always UTC, always six fractional digits, so every
+// value has the same shape (and matches the form used inside cursors).
+const timestampLayout = "2006-01-02T15:04:05.000000Z"

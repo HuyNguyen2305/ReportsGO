@@ -64,7 +64,7 @@ func (h *EstimateHandler) Filters(c *gin.Context) {
 // Query parameters accepted by the list endpoint.
 var (
 	estimateSingleValueParams = []string{"from", "to", "lifecycle", "q", "sort", "order", "limit", "cursor"}
-	estimateMultiValueParams  = []string{"status", "signature_status"}
+	estimateMultiValueParams  = []string{"status"}
 )
 
 // parseEstimateQuery turns the raw query string into service params. See parseStrictQuery for what is rejected.
@@ -75,15 +75,14 @@ func parseEstimateQuery(rawQuery string) (service.ListEstimatesParams, error) {
 	}
 
 	return service.ListEstimatesParams{
-		From:            values.Get("from"),
-		To:              values.Get("to"),
-		Lifecycle:       values.Get("lifecycle"),
-		Search:          values.Get("q"),
-		Sort:            values.Get("sort"),
-		Order:           values.Get("order"),
-		Limit:           values.Get("limit"),
-		Cursor:          values.Get("cursor"),
-		Status:          flatten(values["status"]),
-		SignatureStatus: flatten(values["signature_status"]),
+		From:      values.Get("from"),
+		To:        values.Get("to"),
+		Lifecycle: values.Get("lifecycle"),
+		Search:    values.Get("q"),
+		Sort:      values.Get("sort"),
+		Order:     values.Get("order"),
+		Limit:     values.Get("limit"),
+		Cursor:    values.Get("cursor"),
+		Status:    flatten(values["status"]),
 	}, nil
 }

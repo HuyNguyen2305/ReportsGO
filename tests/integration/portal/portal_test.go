@@ -89,7 +89,15 @@ VALUES (1, 1, 1, 1, '2026-10-12 14:00Z', '2026-10-12 14:30Z', NULL),
        (1, 1, 1, 2, '2026-10-19 14:00Z', '2026-10-19 14:30Z', now());
 INSERT INTO work_orders (booking_id, customer_id, service_id, status) VALUES (1, 1, 1, 'completed'), (2, 1, 1, 'scheduled');
 INSERT INTO payments (billing_document_id, amount_cents, paid_at, method, card_brand, card_last4)
-VALUES (3, 1000, '2026-10-13 03:30:00Z', 'card', 'visa', '4242'), (3, 500, '2026-10-14 15:00:00Z', 'cash', NULL, NULL);`)
+VALUES (3, 1000, '2026-10-13 03:30:00Z', 'card', 'visa', '4242'), (3, 500, '2026-10-14 15:00:00Z', 'cash', NULL, NULL);
+-- A weekly series of the service, every 2 weeks from Thursday October 1, ending after 6 jobs; its template has one line.
+UPDATE services SET repeat_unit = 'weekly', repeat_every = 2, ends_kind = 'after', ends_after = 6 WHERE id = 1;
+INSERT INTO booking_series (customer_id, location_id, service_id, first_starts_at, generated_through)
+VALUES (1, 1, 1, '2026-10-01 14:00Z', '2026-10-01');
+INSERT INTO service_items (service_id, position, name, quantity, unit_price_cents) VALUES (1, 1, 'Weekly Service', 2, 1500);
+-- Two lines on invoice 85001: two of one item and one of another.
+INSERT INTO billing_document_items (billing_document_id, position, name, quantity, unit_price_cents)
+VALUES (3, 1, 'Weekly Service', 2, 1500), (3, 2, 'Travel Fee', 1, 1500);`)
 	require.NoError(t, err)
 
 	execFile(t, public, filepath.Join(root, "db", "portal", "reports_live.sql"))
@@ -114,21 +122,19 @@ func TestReportsReadPortalData(t *testing.T) {
 		assert.Equal(t, "85001", r.InvoiceNumber)
 		assert.Equal(t, "Jane Doe", r.CustomerName)
 		assert.Equal(t, model.Money(4500), r.Amount)
-		assert.Equal(t, model.Money(4500), r.WithoutTax, "the portal has no tax")
 		assert.Equal(t, model.TotalSalePartial, r.Status)
 	})
 
 	t.Run("Payments Collected has the method and card, and dates payments in the business timezone", func(t *testing.T) {
 		from, to := october()
 		page, err := repository.NewPaymentsCollectedRepository(w.reports).Page(ctx, model.PaymentCollectedQuery{
-			Filter: model.PaymentCollectedFilter{DateFrom: from, DateTo: to, PaymentFor: model.PaymentForInvoices},
+			Filter: model.PaymentCollectedFilter{DateFrom: from, DateTo: to},
 			Sort:   model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate}, Limit: 100}, false)
 		require.NoError(t, err)
 		require.Len(t, page.Rows, 2)
 		card, cash := page.Rows[0], page.Rows[1]
 		assert.Equal(t, day(2026, 10, 12), card.Date, "22:30 on the 12th in Chicago is already the 13th in UTC")
 		assert.Equal(t, model.Money(1000), card.Amount)
-		assert.Equal(t, model.Money(1000), card.WithoutTax)
 		assert.Equal(t, model.MethodCard, card.Method)
 		require.NotNil(t, card.CardBrand)
 		require.NotNil(t, card.CardLast4)
@@ -171,4 +177,43 @@ func TestReportsReadPortalData(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, page.Rows, 1)
 	})
+}
+
+func TestRecurringInvoicesComeFromBookingSeries(t *testing.T) {
+	w := newWorld(t)
+
+	page, err := repository.NewRecurringRepository(w.reports).Page(context.Background(), model.RecurringQuery{
+		Sort: model.RecurringSort{Key: model.RecurringSortCustomer}, Limit: 100}, false)
+
+	require.NoError(t, err)
+	require.Len(t, page.Rows, 1)
+	r := page.Rows[0]
+	assert.Equal(t, "Jane Doe", r.CustomerName)
+	assert.Equal(t, model.FrequencyWeek, r.Unit)
+	assert.Equal(t, 2, r.Interval)
+	require.NotNil(t, r.Weekday)
+	assert.Equal(t, 4, *r.Weekday, "October 1 2026 is a Thursday")
+	require.NotNil(t, r.Occurrences)
+	assert.Equal(t, 6, *r.Occurrences)
+	assert.Equal(t, model.RecurringActive, r.Status)
+	assert.Equal(t, model.Money(3000), r.TotalValue, "2 x 15.00 from the template's line")
+	assert.Equal(t, day(2026, 10, 1), r.StartedOn)
+}
+
+func TestInvoiceItemsComeFromBillingDocumentItems(t *testing.T) {
+	w := newWorld(t)
+
+	rows, err := w.reports.Query(context.Background(), `SELECT it.name, sum(l.line_total)::text
+		FROM invoice_items l JOIN items it ON it.id = l.item_id GROUP BY it.name ORDER BY it.name`)
+	require.NoError(t, err)
+	defer rows.Close()
+	got := map[string]string{}
+	for rows.Next() {
+		var name, total string
+		require.NoError(t, rows.Scan(&name, &total))
+		got[name] = total
+	}
+	require.NoError(t, rows.Err())
+
+	assert.Equal(t, map[string]string{"Travel Fee": "15.00", "Weekly Service": "30.00"}, got)
 }

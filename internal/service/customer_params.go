@@ -13,8 +13,6 @@ import (
 type ListCustomersParams struct {
 	From, To string // from, to: YYYY-MM-DD, on the day the customer was created, in the server's time zone
 
-	LeadSourceIDs []string // lead_source_id
-
 	Search string // q
 	Sort   string // sort
 	Order  string // order: asc | desc
@@ -38,7 +36,6 @@ func parseCustomerParams(p ListCustomersParams, now time.Time) (customerRequest,
 	// The dates are inclusive calendar days in the clock's time zone; the filter works on instants.
 	filter.CreatedFrom, filter.CreatedBefore = createdRange(from, to, now.Location())
 
-	filter.LeadSourceIDs = v.ids("lead_source_id", p.LeadSourceIDs)
 	filter.Search = v.search(p.Search)
 
 	key, desc := parseSort(&v, p.Sort, p.Order, model.CustomerSortKeys, model.CustomerSortCreatedAt)

@@ -45,8 +45,8 @@ func newServer(t *testing.T, withNulls bool) *httptest.Server {
 	pool := testdb.SeededPool(t)
 	if withNulls {
 		_, err := pool.Exec(context.Background(), `
-			INSERT INTO billing_documents (document_number, customer_id, document_date, total, discount, status)
-			SELECT 'N' || g, c.id, '2026-10-10', 10 * g, g, 'draft'
+			INSERT INTO billing_documents (document_number, customer_id, document_date, total, status)
+			SELECT 'N' || g, c.id, '2026-10-10', 10 * g, 'draft'
 			FROM generate_series(1, 3) g
 			JOIN customers c ON c.account_number = '63716'`)
 		require.NoError(t, err)
@@ -145,8 +145,7 @@ func TestDefaultRequest(t *testing.T) {
 
 	require.NotNil(t, page.Summary)
 	require.EqualValues(t, 21, page.Summary.Count)
-	require.Equal(t, "214.00", page.Summary.Outstanding)
-	require.Equal(t, "1.23", page.Summary.Discount)
+	require.Equal(t, "264.00", page.Summary.Outstanding)
 
 	// The summary must equal the sum of the rows it describes.
 	var total model.Money
@@ -162,28 +161,21 @@ func TestDefaultRequest(t *testing.T) {
 	require.Equal(t, "2026-10-26", first.Date)
 	require.Equal(t, "5001", first.AccountNumber)
 	require.Equal(t, "William Saliba", first.Customer.Name)
-	require.Equal(t, "Weekly", first.Frequency)
 	require.Equal(t, "65.00", first.Total)
 	require.Equal(t, "draft", first.Status)
-	require.Equal(t, []string{}, first.Tags)
-	require.NotNil(t, first.PaymentTerms)
-	require.Equal(t, "Due on receipt", first.PaymentTerms.Name)
 
 	require.Equal(t, "no-store", resp.header.Get("Cache-Control"))
 	require.Contains(t, resp.header.Get("Content-Type"), "application/json")
 	require.NotEmpty(t, resp.header.Get("X-Request-ID"))
 }
 
-func TestInvoiceWithTagsAndNetTerms(t *testing.T) {
+func TestInvoiceWithAJob(t *testing.T) {
 	srv := newServer(t, false)
 
 	page := get(t, srv, listPath+"?q=85005").list(t)
 
 	require.Len(t, page.Data, 1)
 	inv := page.Data[0]
-	require.Equal(t, []string{"a", "b"}, inv.Tags)
-	require.Equal(t, "Net 30 Terms", inv.PaymentTerms.Name)
-	require.Contains(t, inv.PaymentTerms.Description, "30 days")
 	require.Equal(t, "152.26", inv.Total)
 	require.NotNil(t, inv.Job)
 	require.Equal(t, "Blank Service 123 (S1 S2)", *inv.Job)
@@ -204,9 +196,6 @@ func TestNullableFieldsAreJSONNull(t *testing.T) {
 	require.Nil(t, inv["job"])
 	require.Contains(t, inv, "billing_email")
 	require.Nil(t, inv["billing_email"])
-	require.Contains(t, inv, "payment_terms")
-	require.Nil(t, inv["payment_terms"])
-	require.Equal(t, []any{}, inv["tags"])
 }
 
 func TestPagingOverHTTPFollowsNextCursorForEverySortAndOrder(t *testing.T) {
@@ -290,15 +279,6 @@ func TestFiltersUsingIDsFromTheFiltersEndpoint(t *testing.T) {
 		t.Fatalf("option %q not offered", name)
 		return 0
 	}
-	termID := func(name string) int64 {
-		for _, o := range f.PaymentTerms {
-			if o.Name == name {
-				return o.ID
-			}
-		}
-		t.Fatalf("payment term %q not offered", name)
-		return 0
-	}
 
 	tests := []struct {
 		name  string
@@ -309,14 +289,8 @@ func TestFiltersUsingIDsFromTheFiltersEndpoint(t *testing.T) {
 			[]string{"84936", "84942", "85007", "84937", "85000", "84985", "84979", "84975", "85031", "85011", "85010", "85009", "85004", "85032"}},
 		{"service Blank or Initial", fmt.Sprintf("?service_id=%d,%d", idOf(f.ServiceTypes, "Blank Service 123"), idOf(f.ServiceTypes, "Initial Service")),
 			[]string{"85030", "85028", "85005", "84984", "84983", "84982", "85033"}},
-		{"tag a", fmt.Sprintf("?tag_id=%d", idOf(f.Tags, "a")), []string{"85030", "85028", "85005"}},
-		{"tags b or c, any-of without duplicates", fmt.Sprintf("?tag_id=%d&tag_id=%d", idOf(f.Tags, "b"), idOf(f.Tags, "c")),
-			[]string{"85030", "85028", "85005"}},
-		{"payment terms Net 30", fmt.Sprintf("?payment_term_id=%d", termID("Net 30 Terms")), []string{"85005"}},
 		{"unknown id matches nothing, and is not an error", "?service_id=999999", nil},
-		{"archived tab", "?lifecycle=archived", []string{"85034"}},
 		{"deleted tab", "?lifecycle=DELETED", []string{"85035"}},
-		{"signature signed", "?signature_status=signed", []string{"85032"}},
 		{"single day, inclusive", "?from=2026-10-12&to=2026-10-12", []string{"84937", "85009", "85000"}},
 		{"open-ended from", "?from=2026-10-22", []string{"84936", "85031"}},
 		{"September", "?from=2026-09-01&to=2026-09-30", []string{"84890"}},
@@ -359,14 +333,14 @@ func TestSummaryFollowsFilters(t *testing.T) {
 	sent := get(t, srv, listPath+"?status=sent").list(t)
 	require.EqualValues(t, 3, sent.Summary.Count)
 	require.Equal(t, "294.00", sent.Summary.Total)
-	require.Equal(t, "214.00", sent.Summary.Outstanding)
+	require.Equal(t, "264.00", sent.Summary.Outstanding)
 
 	paid := get(t, srv, listPath+"?status=paid").list(t)
 	require.Equal(t, "0.00", paid.Summary.Outstanding, "paid invoices owe nothing")
 
 	one := get(t, srv, listPath+"?q=85032").list(t)
 	require.Equal(t, "100.00", one.Summary.Total)
-	require.Equal(t, "20.00", one.Summary.Outstanding, "100.00 less the 30.00 payment and the 50.00 of credit")
+	require.Equal(t, "70.00", one.Summary.Outstanding, "100.00 less the 30.00 payment")
 }
 
 func TestPageSizeAndHasMore(t *testing.T) {
@@ -403,9 +377,8 @@ func TestErrorContract(t *testing.T) {
 		{"unknown order", "?order=sideways", 422, "invalid_input", []string{"order"}},
 		{"unknown lifecycle", "?lifecycle=everything", 422, "invalid_input", []string{"lifecycle"}},
 		{"unknown status", "?status=overdue", 422, "invalid_input", []string{"status"}},
-		{"unknown signature status", "?signature_status=maybe", 422, "invalid_input", []string{"signature_status"}},
 		{"id not a number", "?service_id=abc", 422, "invalid_input", []string{"service_id"}},
-		{"id zero", "?tag_id=0", 422, "invalid_input", []string{"tag_id"}},
+		{"id zero", "?service_id=0", 422, "invalid_input", []string{"service_id"}},
 		{"NUL in search", "?q=a%00b", 422, "invalid_input", []string{"q"}},
 		{"invalid UTF-8 in search", "?q=%FF%FE", 422, "invalid_input", []string{"q"}},
 		{"search too long", "?q=" + string(make([]byte, 0)) + repeatByte('a', 101), 422, "invalid_input", []string{"q"}},
@@ -484,19 +457,17 @@ func TestJSONContract(t *testing.T) {
 	require.Equal(t, []string{"data", "page", "range", "summary"}, keysOf(list))
 	require.Equal(t, []string{"has_more", "limit", "next_cursor"}, keysOf(list["page"].(map[string]any)))
 	require.Equal(t, []string{"from", "to"}, keysOf(list["range"].(map[string]any)))
-	require.Equal(t, []string{"count", "discount", "outstanding", "total"}, keysOf(list["summary"].(map[string]any)))
+	require.Equal(t, []string{"count", "outstanding", "total"}, keysOf(list["summary"].(map[string]any)))
 
 	invoice := list["data"].([]any)[0].(map[string]any)
 	require.Equal(t, []string{
-		"account_number", "billing_email", "customer", "date", "discount", "frequency", "id", "invoice_number",
-		"job", "payment_terms", "signature_status", "status", "tags", "total",
+		"account_number", "billing_email", "customer", "date", "id", "invoice_number",
+		"job", "status", "total",
 	}, keysOf(invoice))
 	require.Equal(t, []string{"id", "name"}, keysOf(invoice["customer"].(map[string]any)))
-	require.Equal(t, []string{"description", "name"}, keysOf(invoice["payment_terms"].(map[string]any)))
 
 	// Money is always a string, ids and counts are numbers.
 	require.IsType(t, "", invoice["total"])
-	require.IsType(t, "", invoice["discount"])
 	require.IsType(t, "", list["summary"].(map[string]any)["outstanding"])
 	require.IsType(t, float64(0), invoice["id"])
 	require.IsType(t, float64(0), list["summary"].(map[string]any)["count"])
@@ -504,8 +475,8 @@ func TestJSONContract(t *testing.T) {
 	var filters map[string]any
 	require.NoError(t, json.Unmarshal(get(t, srv, listPath+"/filters").body, &filters))
 	require.Equal(t, []string{
-		"default_sort", "lifecycles", "limits", "payment_terms", "service_types", "signature_statuses",
-		"sort_keys", "statuses", "tags",
+		"default_sort", "lifecycles", "limits", "service_types",
+		"sort_keys", "statuses",
 	}, keysOf(filters))
 
 	var errBody map[string]any
@@ -524,12 +495,9 @@ func TestFiltersEndpointReflectsTheDatabase(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp.body, &f))
 
 	require.Len(t, f.ServiceTypes, 5)
-	require.Len(t, f.Tags, 3)
-	require.Len(t, f.PaymentTerms, 2)
-	require.Equal(t, "Due on receipt", f.PaymentTerms[0].Name)
 	require.Equal(t, []string{"draft", "sent", "paid", "void"}, f.Statuses)
-	require.Equal(t, []string{"active", "archived", "deleted"}, f.Lifecycles)
-	require.Len(t, f.SortKeys, 11)
+	require.Equal(t, []string{"active", "deleted"}, f.Lifecycles)
+	require.Len(t, f.SortKeys, 8)
 	require.Equal(t, dto.SortResponse{Key: "date", Order: "desc"}, f.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: 50, Max: 200}, f.Limits)
 
@@ -539,9 +507,6 @@ func TestFiltersEndpointReflectsTheDatabase(t *testing.T) {
 	}
 	for _, s := range f.Statuses {
 		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?status="+s).status, s)
-	}
-	for _, s := range f.SignatureStatuses {
-		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?signature_status="+s).status, s)
 	}
 	for _, l := range f.Lifecycles {
 		require.Equal(t, http.StatusOK, get(t, srv, listPath+"?lifecycle="+l).status, l)
@@ -622,7 +587,7 @@ func TestConcurrentRequestsWithDifferentSortsAgree(t *testing.T) {
 		var page dto.InvoiceListResponse
 		require.NoError(t, json.Unmarshal(r.body, &page))
 		require.Len(t, page.Data, 21, "worker %d (sort %s)", i, r.sortKey)
-		require.Equal(t, "214.00", page.Summary.Outstanding)
+		require.Equal(t, "264.00", page.Summary.Outstanding)
 		require.Equal(t, sorted(numbersOfSeed()), sorted(numbers(page)))
 	}
 }

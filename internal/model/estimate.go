@@ -22,23 +22,21 @@ type EstimateSortKey string
 
 // Estimate sort keys.
 const (
-	EstimateSortAccountNumber   EstimateSortKey = "account_number"
-	EstimateSortNumber          EstimateSortKey = "estimate_number"
-	EstimateSortCustomer        EstimateSortKey = "customer"
-	EstimateSortPhone           EstimateSortKey = "phone"
-	EstimateSortBillingEmail    EstimateSortKey = "billing_email"
-	EstimateSortCreatedBy       EstimateSortKey = "created_by"
-	EstimateSortDate            EstimateSortKey = "date"
-	EstimateSortTotal           EstimateSortKey = "total"
-	EstimateSortStatus          EstimateSortKey = "status"
-	EstimateSortSignatureStatus EstimateSortKey = "signature_status"
+	EstimateSortAccountNumber EstimateSortKey = "account_number"
+	EstimateSortNumber        EstimateSortKey = "estimate_number"
+	EstimateSortCustomer      EstimateSortKey = "customer"
+	EstimateSortPhone         EstimateSortKey = "phone"
+	EstimateSortBillingEmail  EstimateSortKey = "billing_email"
+	EstimateSortDate          EstimateSortKey = "date"
+	EstimateSortTotal         EstimateSortKey = "total"
+	EstimateSortStatus        EstimateSortKey = "status"
 )
 
 // EstimateSortKeys lists every valid EstimateSortKey.
 var EstimateSortKeys = []EstimateSortKey{
 	EstimateSortAccountNumber, EstimateSortNumber, EstimateSortCustomer, EstimateSortPhone,
-	EstimateSortBillingEmail, EstimateSortCreatedBy, EstimateSortDate, EstimateSortTotal,
-	EstimateSortStatus, EstimateSortSignatureStatus,
+	EstimateSortBillingEmail, EstimateSortDate, EstimateSortTotal,
+	EstimateSortStatus,
 }
 
 // EstimateSort is a sort key and direction. Ties are always broken by estimate id in the same direction.
@@ -52,7 +50,6 @@ type EstimateFilter struct {
 	DateFrom, DateTo time.Time
 	Lifecycle        Lifecycle
 	Statuses         []EstimateStatus
-	SignatureStatus  []SignatureStatus
 	// Search matches, case-insensitively and as a substring, the estimate number, account number,
 	// customer name and billing email. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -82,11 +79,9 @@ type EstimateRow struct {
 	CustomerName   string
 	Phone          *string // the customer's first phone number, nil when the customer has none
 	BillingEmail   *string
-	CreatedBy      *string // full name of the user who created the estimate, nil when unknown
 	Date           time.Time
 	Total          Money
 	Status         EstimateStatus
-	Signature      SignatureStatus
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
 }

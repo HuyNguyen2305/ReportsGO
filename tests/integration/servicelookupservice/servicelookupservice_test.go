@@ -31,23 +31,10 @@ func TestListDefaultsToTheActiveTabThisMonthEarliestFirst(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), res.From)
 	require.Equal(t, time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC), res.To)
-	require.Len(t, res.Items, 32, "34 active jobs: two outside October, and the unscheduled one is listed too")
-	require.Equal(t, int64(32), res.Summary.Count)
+	require.Len(t, res.Items, 35, "37 live jobs: two outside October, and the unscheduled one is listed too")
+	require.Equal(t, int64(35), res.Summary.Count)
 	require.Nil(t, res.Items[0].ScheduledAt, "the unscheduled job comes first")
-	// Active and Deleted use the October range, the work pool badge counts the whole pool
-	require.Equal(t, model.ServiceLookupTabCounts{Active: 32, WorkPool: 3, Deleted: 1}, res.Summary.Tabs)
-}
-
-func TestListWorkPoolHasAnOpenRangeByDefault(t *testing.T) {
-	svc := newService(t, october21)
-
-	res, err := svc.List(context.Background(), service.ListServiceLookupParams{Tab: "work_pool"})
-
-	require.NoError(t, err)
-	require.True(t, res.From.IsZero())
-	require.True(t, res.To.IsZero())
-	require.Len(t, res.Items, 3)
-	require.Equal(t, model.Money(28500), res.Summary.InvoiceValue)
+	require.Equal(t, model.ServiceLookupTabCounts{Active: 35, Deleted: 1}, res.Summary.Tabs)
 }
 
 func TestListDeletedTabAndExplicitRange(t *testing.T) {
@@ -73,7 +60,7 @@ func TestListPagesWithCursorsAndSummaryOnlyOnTheFirstPage(t *testing.T) {
 
 	second, err := svc.List(ctx, service.ListServiceLookupParams{Limit: "20", Sort: "invoice_value", Order: "desc", Cursor: first.NextCursor})
 	require.NoError(t, err)
-	require.Len(t, second.Items, 12)
+	require.Len(t, second.Items, 15)
 	require.False(t, second.HasMore)
 	require.Nil(t, second.Summary)
 	require.GreaterOrEqual(t, first.Items[19].InvoiceValue, second.Items[0].InvoiceValue)
@@ -85,7 +72,6 @@ func TestListRejectsInvalidInputBeforeTouchingTheDatabase(t *testing.T) {
 	for _, p := range []service.ListServiceLookupParams{
 		{Tab: "archived"},
 		{Status: []string{"done"}},
-		{Tag: []string{"x"}},
 		{Sort: "total"},
 		{Cursor: "garbage"},
 		{From: "2026-10-05", To: "2026-10-04"},
@@ -102,6 +88,4 @@ func TestFilterOptions(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotEmpty(t, opts.ServiceTypes)
-	require.Len(t, opts.Staff, 2)
-	require.Len(t, opts.Tags, 4)
 }

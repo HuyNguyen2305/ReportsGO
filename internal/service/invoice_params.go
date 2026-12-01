@@ -12,13 +12,10 @@ import (
 // as a field-level validation error. Field names in errors are the query parameter names.
 type ListInvoicesParams struct {
 	From, To  string // from, to: YYYY-MM-DD
-	Lifecycle string // lifecycle: active | archived | deleted
+	Lifecycle string // lifecycle: active | deleted
 
-	Status          []string // status
-	SignatureStatus []string // signature_status
-	ServiceIDs      []string // service_id
-	TagIDs          []string // tag_id
-	PaymentTermIDs  []string // payment_term_id
+	Status     []string // status
+	ServiceIDs []string // service_id
 
 	Search string // q
 	Sort   string // sort
@@ -44,10 +41,7 @@ func parseInvoiceParams(p ListInvoicesParams, now time.Time) (invoiceRequest, er
 
 	filter.Lifecycle = v.lifecycle(p.Lifecycle)
 	filter.Statuses = parseEnums(&v, "status", p.Status, model.InvoiceStatuses)
-	filter.SignatureStatus = parseEnums(&v, "signature_status", p.SignatureStatus, model.SignatureStatuses)
 	filter.ServiceTypeIDs = v.ids("service_id", p.ServiceIDs)
-	filter.TagIDs = v.ids("tag_id", p.TagIDs)
-	filter.PaymentTermIDs = v.ids("payment_term_id", p.PaymentTermIDs)
 	filter.Search = v.search(p.Search)
 
 	key, desc := parseSort(&v, p.Sort, p.Order, model.InvoiceSortKeys, model.SortDate)

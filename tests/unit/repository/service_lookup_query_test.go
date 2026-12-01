@@ -22,8 +22,6 @@ func fullServiceLookupFilter() model.ServiceLookupFilter {
 		ScheduledBefore: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 		Statuses:        []model.JobStatus{model.JobConfirmed, model.JobCompleted},
 		ServiceTypeIDs:  []int64{3, 4},
-		AssignedToIDs:   []int64{2},
-		TagIDs:          []int64{1, 2},
 		Search:          "elm",
 	}
 }
@@ -32,30 +30,24 @@ func TestBuildServiceLookupListQueryFilters(t *testing.T) {
 	stmt, err := repository.BuildServiceLookupListQuery(serviceLookupQuery(fullServiceLookupFilter(), model.ServiceLookupSortScheduledAt, false))
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "(j.deleted_at IS NULL AND NOT j.in_work_pool)")
+	require.Contains(t, stmt.SQL, "(j.deleted_at IS NULL)")
 	require.Contains(t, stmt.SQL, "j.scheduled_at >= $1::timestamptz")
 	require.Contains(t, stmt.SQL, "j.scheduled_at < $2::timestamptz")
 	require.Contains(t, stmt.SQL, "j.status::text = ANY($3::text[])")
 	require.Contains(t, stmt.SQL, "j.service_type_id = ANY($4::bigint[])")
-	require.Contains(t, stmt.SQL, "j.assigned_to = ANY($5::bigint[])")
-	require.Contains(t, stmt.SQL, "EXISTS (SELECT 1 FROM job_tag_links l WHERE l.job_id = j.id AND l.tag_id = ANY($6::bigint[]))",
-		"a tag filter must not repeat a job that has several of the tags")
-	require.Contains(t, stmt.SQL, "sl.address_line1 ILIKE $7 ESCAPE '\\'")
+	require.Contains(t, stmt.SQL, "sl.address_line1 ILIKE $5 ESCAPE '\\'")
 	require.Equal(t, []any{
 		time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-		[]string{"confirmed", "completed"}, []int64{3, 4}, []int64{2}, []int64{1, 2}, "%elm%", 51,
+		[]string{"confirmed", "completed"}, []int64{3, 4}, "%elm%", 51,
 	}, stmt.Args)
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
-func TestBuildServiceLookupListQueryJoinsAndSelectsTags(t *testing.T) {
+func TestBuildServiceLookupListQueryJoins(t *testing.T) {
 	stmt, err := repository.BuildServiceLookupListQuery(serviceLookupQuery(model.ServiceLookupFilter{}, model.ServiceLookupSortCustomer, false))
 	require.NoError(t, err)
 
 	require.Contains(t, stmt.SQL, "JOIN service_locations sl ON sl.id = j.location_id")
-	require.Contains(t, stmt.SQL, "LEFT JOIN users u ON u.id = j.assigned_to")
-	require.Contains(t, stmt.SQL, "array_agg(t.id ORDER BY lower(t.name), t.id) AS ids, array_agg(t.name ORDER BY lower(t.name), t.id) AS names")
-	require.Contains(t, stmt.SQL, "(j.invoice_value - j.tax_amount) * 100", "the value without tax")
 	require.NotContains(t, stmt.SQL, "::date", "no date condition without a range")
 	require.NotContains(t, stmt.SQL, "ILIKE", "no search")
 	require.Len(t, stmt.Args, 1, "only the limit")
@@ -66,9 +58,8 @@ func TestBuildServiceLookupListQueryTabs(t *testing.T) {
 		tab  model.ServiceLookupTab
 		want string
 	}{
-		{model.ServiceLookupActive, "(j.deleted_at IS NULL AND NOT j.in_work_pool)"},
-		{"", "(j.deleted_at IS NULL AND NOT j.in_work_pool)"},
-		{model.ServiceLookupWorkPool, "(j.in_work_pool AND j.deleted_at IS NULL)"},
+		{model.ServiceLookupActive, "(j.deleted_at IS NULL)"},
+		{"", "(j.deleted_at IS NULL)"},
 		{model.ServiceLookupDeleted, "(j.deleted_at IS NOT NULL)"},
 	}
 	for _, tt := range tests {
@@ -103,9 +94,7 @@ func TestBuildServiceLookupListQueryEverySortKeyAndDirection(t *testing.T) {
 		model.ServiceLookupSortZip:          "left(lower(sl.postal_code), 200)",
 		model.ServiceLookupSortCounty:       "left(lower(sl.county), 200)",
 		model.ServiceLookupSortInvoiceValue: "j.invoice_value",
-		model.ServiceLookupSortWithoutTax:   "(j.invoice_value - j.tax_amount)",
 		model.ServiceLookupSortStatus:       "left(j.status::text, 200)",
-		model.ServiceLookupSortAssignedTo:   "left(lower(coalesce(u.full_name, '')), 200)",
 	}
 	require.Len(t, wantExpr, len(model.ServiceLookupSortKeys), "every key must be covered by this test")
 
@@ -129,27 +118,21 @@ func TestBuildServiceLookupListQueryEverySortKeyAndDirection(t *testing.T) {
 
 func TestBuildServiceLookupSummaryQuery(t *testing.T) {
 	f := fullServiceLookupFilter()
-	f.Tab = model.ServiceLookupWorkPool
+	f.Tab = model.ServiceLookupDeleted
 
 	stmt, err := repository.BuildServiceLookupSummaryQuery(f)
 	require.NoError(t, err)
 
-	selected := "FILTER (WHERE (j.in_work_pool AND j.deleted_at IS NULL))"
+	selected := "FILTER (WHERE (j.deleted_at IS NOT NULL) AND (j.scheduled_at >= $4::timestamptz AND j.scheduled_at < $5::timestamptz))"
 	require.True(t, strings.HasPrefix(stmt.SQL, "SELECT count(*) "+selected), stmt.SQL)
-	money := "FILTER (WHERE (j.in_work_pool AND j.deleted_at IS NULL) AND j.status <> 'cancelled')"
+	money := "FILTER (WHERE (j.deleted_at IS NOT NULL) AND (j.scheduled_at >= $4::timestamptz AND j.scheduled_at < $5::timestamptz) AND j.status <> 'cancelled')"
 	require.Contains(t, stmt.SQL, "SUM(j.invoice_value * 100) "+money, "a cancelled job adds no money")
-	require.Contains(t, stmt.SQL, "SUM((j.invoice_value - j.tax_amount) * 100) "+money)
-	rng := "(j.scheduled_at >= $6::timestamptz AND j.scheduled_at < $7::timestamptz)"
-	for _, cond := range []string{
-		"(j.deleted_at IS NULL AND NOT j.in_work_pool) AND " + rng, "(j.in_work_pool AND j.deleted_at IS NULL)", "(j.deleted_at IS NOT NULL) AND " + rng,
-	} {
+	rng := "(j.scheduled_at >= $4::timestamptz AND j.scheduled_at < $5::timestamptz)"
+	for _, cond := range []string{"(j.deleted_at IS NULL) AND " + rng, "(j.deleted_at IS NOT NULL) AND " + rng} {
 		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+cond+")", "a count for every tab")
 	}
 	require.NotContains(t, stmt.SQL, "\nWHERE (j.", "the tab is a selector of the aggregates, not a condition")
 	require.Contains(t, stmt.SQL, "WHERE j.status::text = ANY($1::text[])", "the other filters apply to every tab")
-	require.Contains(t, stmt.SQL, "EXISTS (SELECT 1 FROM job_tag_links")
-	require.NotContains(t, stmt.SQL, "LEFT JOIN users", "the summary needs no assignee")
-	require.NotContains(t, stmt.SQL, "array_agg", "the summary needs no tag list")
 	require.NotContains(t, stmt.SQL, "LIMIT $")
 	requirePlaceholdersMatchArgs(t, stmt)
 }
@@ -197,11 +180,10 @@ func TestBuildServiceLookupQueryNeverPutsCallerTextInSQL(t *testing.T) {
 
 func TestBuildServiceLookupSummaryQueryTabRanges(t *testing.T) {
 	oct, nov := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	active := "(j.deleted_at IS NULL AND NOT j.in_work_pool)"
-	pool := "(j.in_work_pool AND j.deleted_at IS NULL)"
+	active := "(j.deleted_at IS NULL)"
 	deleted := "(j.deleted_at IS NOT NULL)"
 
-	t.Run("the defaulted month takes unscheduled jobs but not the work pool", func(t *testing.T) {
+	t.Run("the defaulted month takes unscheduled jobs", func(t *testing.T) {
 		stmt, err := repository.BuildServiceLookupSummaryQuery(model.ServiceLookupFilter{
 			Tab: model.ServiceLookupActive, ScheduledFrom: oct, ScheduledBefore: nov, IncludeUnscheduled: true,
 		})
@@ -209,21 +191,19 @@ func TestBuildServiceLookupSummaryQueryTabRanges(t *testing.T) {
 
 		rng := "((j.scheduled_at >= $1::timestamptz AND j.scheduled_at < $2::timestamptz) OR j.scheduled_at IS NULL)"
 		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+active+" AND "+rng+"),\n    COALESCE(")
-		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+active+" AND "+rng+"),\n    count(*) FILTER (WHERE "+pool+"),\n")
 		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+deleted+" AND "+rng+")")
-		require.NotContains(t, stmt.SQL, pool+" AND", "the work pool count takes no range")
 		require.Equal(t, []any{oct, nov}, stmt.Args, "each bound is bound once")
 		requirePlaceholdersMatchArgs(t, stmt)
 	})
 
 	t.Run("an explicit range applies to every tab, and excludes unscheduled jobs", func(t *testing.T) {
 		stmt, err := repository.BuildServiceLookupSummaryQuery(model.ServiceLookupFilter{
-			Tab: model.ServiceLookupWorkPool, ScheduledFrom: oct, ScheduledBefore: nov, PoolScheduledFrom: oct, PoolScheduledBefore: nov,
+			Tab: model.ServiceLookupDeleted, ScheduledFrom: oct, ScheduledBefore: nov,
 		})
 		require.NoError(t, err)
 
 		rng := "(j.scheduled_at >= $1::timestamptz AND j.scheduled_at < $2::timestamptz)"
-		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+pool+" AND "+rng+")")
+		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+deleted+" AND "+rng+")")
 		require.Contains(t, stmt.SQL, "count(*) FILTER (WHERE "+active+" AND "+rng+")")
 		require.NotContains(t, stmt.SQL, "OR j.scheduled_at IS NULL", "no unscheduled jobs")
 		requirePlaceholdersMatchArgs(t, stmt)

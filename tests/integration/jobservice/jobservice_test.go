@@ -114,12 +114,9 @@ func TestFiltersAgreeWithTheCount(t *testing.T) {
 
 	opts, err := svc.FilterOptions(ctx)
 	require.NoError(t, err)
-	typeID, sourceID := map[string]string{}, map[string]string{}
+	typeID := map[string]string{}
 	for _, ty := range opts.ServiceTypes {
 		typeID[ty.Name] = fmt.Sprint(ty.ID)
-	}
-	for _, s := range opts.LeadSources {
-		sourceID[s.Name] = fmt.Sprint(s.ID)
 	}
 	require.Contains(t, typeID, "Bi-Monthly Service")
 	require.Contains(t, typeID, "Initial Service")
@@ -134,9 +131,6 @@ func TestFiltersAgreeWithTheCount(t *testing.T) {
 		{"completed or cancelled, mixed case", service.ListJobsParams{Status: []string{"Completed", "CANCELLED"}}, 19},
 		{"one service type", service.ListJobsParams{ServiceTypeIDs: []string{typeID["Initial Service"]}}, 4},
 		{"two service types", service.ListJobsParams{ServiceTypeIDs: []string{typeID["Initial Service"], typeID["Bi-Monthly Service"]}}, 23},
-		{"one source", service.ListJobsParams{LeadSourceIDs: []string{sourceID["Google"]}}, 2},
-		{"two sources", service.ListJobsParams{LeadSourceIDs: []string{sourceID["Google"], sourceID["Referral"]}}, 3},
-		{"status and source together", service.ListJobsParams{Status: []string{"cancelled"}, LeadSourceIDs: []string{sourceID["Google"]}}, 1},
 		{"september 30 only", service.ListJobsParams{From: "2026-09-30", To: "2026-09-30"}, 1},
 		{"november 1 only", service.ListJobsParams{From: "2026-11-01", To: "2026-11-01"}, 1},
 		{"everything", service.ListJobsParams{From: "2000-01-01", To: "2100-01-01"}, 39},
@@ -172,39 +166,13 @@ func TestTheLastDayIsIncludedToTheMicrosecond(t *testing.T) {
 	require.True(t, ends, "the last microsecond of the day is in")
 }
 
-func TestFilterOptionsListTheSeededLookups(t *testing.T) {
+func TestFilterOptionsListTheSeededServiceTypes(t *testing.T) {
 	svc := newService(t)
 
 	opts, err := svc.FilterOptions(context.Background())
 
 	require.NoError(t, err)
 	require.NotEmpty(t, opts.ServiceTypes)
-	require.Len(t, opts.LeadSources, 3)
-	for _, s := range opts.LeadSources {
-		require.NotZero(t, s.ID)
-		require.NotEmpty(t, s.Name)
-	}
-	require.Len(t, opts.Staff, 2)
-}
-
-func TestAssignedToFlowsThroughToTheReport(t *testing.T) {
-	svc := newService(t)
-	ctx := context.Background()
-
-	opts, err := svc.FilterOptions(ctx)
-	require.NoError(t, err)
-	all, err := svc.List(ctx, service.ListJobsParams{Limit: "200"})
-	require.NoError(t, err)
-
-	var assigned int64
-	for _, s := range opts.Staff {
-		res, err := svc.List(ctx, service.ListJobsParams{AssignedTo: []string{fmt.Sprint(s.ID)}, Limit: "200"})
-		require.NoError(t, err)
-		require.Len(t, res.Items, int(res.Summary.Count))
-		require.Positive(t, res.Summary.Count, "%s has October jobs", s.Name)
-		assigned += res.Summary.Count
-	}
-	require.Less(t, assigned, all.Summary.Count, "the unassigned jobs are left out once a staff member is chosen")
 }
 
 func TestInvalidInputIsReportedPerFieldWithoutHittingTheData(t *testing.T) {
@@ -234,7 +202,7 @@ func TestCursorsAreBoundToTheirSortKeyAndDirection(t *testing.T) {
 
 	for _, other := range []service.ListJobsParams{
 		{Sort: "status", Order: "desc"},
-		{Sort: "source", Order: "asc"},
+		{Sort: "address", Order: "asc"},
 	} {
 		other.Limit, other.Cursor = "2", first.NextCursor
 		_, err = svc.List(ctx, other)

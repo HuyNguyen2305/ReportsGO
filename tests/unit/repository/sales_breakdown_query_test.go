@@ -60,23 +60,11 @@ func TestBuildSalesBreakdownListQueryRevenueFacts(t *testing.T) {
 	require.Contains(t, stmt.SQL, "p.payment_date >= $1::date AND p.payment_date <= $2::date")
 	require.Contains(t, stmt.SQL, "p.method_type::text = ANY($3::text[])")
 	require.Contains(t, stmt.SQL, "extract(month FROM p.payment_date)::int AS month, p.amount AS amount")
+	require.NotContains(t, stmt.SQL, "credit_applications")
+	require.NotContains(t, stmt.SQL, "invoice_tax_lines")
 	require.NotContains(t, stmt.SQL, "width_bucket", "payment dates are plain dates")
-	require.Contains(t, stmt.SQL, "FROM credit_applications ca\n    JOIN credits cr ON cr.id = ca.credit_id", "a used credit is revenue")
-	require.Contains(t, stmt.SQL, "extract(month FROM ca.applied_on)::int, ca.amount", "in the month it is applied")
-	require.Contains(t, stmt.SQL, "cp.credit_id = cr.id AND cp.status = 'paid' AND cp.deleted_at IS NULL", "only a paid credit")
-	require.Contains(t, stmt.SQL, "ca.applied_on >= $1::date AND ca.applied_on <= $2::date")
-	require.Contains(t, stmt.SQL, "cr.method_type::text = ANY($3::text[])", "by the method the credit was bought with")
 	requirePlaceholdersMatchArgs(t, stmt)
 
-	t.Run("without tax", func(t *testing.T) {
-		f.Measure = model.SalesBreakdownCollectedWithoutTax
-		stmt, err := repository.BuildSalesBreakdownListQuery(breakdownQuery(f, model.SalesBreakdownSortName, false))
-		require.NoError(t, err)
-		require.Contains(t, stmt.SQL, "p.amount - tx.tax")
-		require.Contains(t, stmt.SQL, "FROM invoice_tax_lines l WHERE l.invoice_id = p.invoice_id) tx ON true")
-		require.Contains(t, stmt.SQL, "ca.amount - tx.tax", "a credit application loses its tax share too")
-		require.Contains(t, stmt.SQL, "FROM invoice_tax_lines l WHERE l.invoice_id = ca.invoice_id) tx ON true")
-	})
 }
 
 func TestBuildSalesBreakdownListQueryPiecesPerGrouping(t *testing.T) {
@@ -87,9 +75,6 @@ func TestBuildSalesBreakdownListQueryPiecesPerGrouping(t *testing.T) {
 	}{
 		{model.SalesBreakdownByClient, "f.customer_id AS group_id", "JOIN customers x ON x.id = g.id"},
 		{model.SalesBreakdownByService, "j.service_type_id AS group_id", "JOIN service_types x ON x.id = g.id"},
-		{model.SalesBreakdownByStaff, "f.staff_id AS group_id", "JOIN users x ON x.id = g.id"},
-		{model.SalesBreakdownBySource, "c.lead_source_id AS group_id", "JOIN lead_sources x ON x.id = g.id"},
-		{model.SalesBreakdownByTag, "SELECT l.tag_id AS group_id FROM job_tag_links l WHERE l.job_id = f.job_id\n        UNION\n        SELECT COALESCE(jt.id, -(SELECT min(x.id) FROM invoice_tags x WHERE lower(x.name) = lower(it.name)))", "SELECT -min(it.id), (array_agg(it.name ORDER BY it.id))[1] FROM invoice_tags it"},
 		{model.SalesBreakdownByItem, "FILTER (WHERE x.rn > 1) OVER ()", "JOIN items x ON x.id = g.id"},
 	}
 	for _, tt := range tests {
@@ -167,7 +152,7 @@ func TestBuildSalesBreakdownListQueryGroupAndSearch(t *testing.T) {
 
 func TestBuildSalesBreakdownSummaryQuery(t *testing.T) {
 	t.Run("without a filter it includes the unassigned pieces", func(t *testing.T) {
-		stmt, err := repository.BuildSalesBreakdownSummaryQuery(breakdownFilter(model.SalesBreakdownForecast, model.SalesBreakdownByTag))
+		stmt, err := repository.BuildSalesBreakdownSummaryQuery(breakdownFilter(model.SalesBreakdownForecast, model.SalesBreakdownByService))
 		require.NoError(t, err)
 
 		require.Contains(t, stmt.SQL, "SELECT DISTINCT ON (d.kind, d.id, d.line_id) d.month, d.amount FROM d WHERE d.group_id IN (SELECT r.id FROM r) OR d.group_id IS NULL",
@@ -179,7 +164,7 @@ func TestBuildSalesBreakdownSummaryQuery(t *testing.T) {
 	})
 
 	t.Run("a group or search filter drops the unassigned line", func(t *testing.T) {
-		f := breakdownFilter(model.SalesBreakdownRevenue, model.SalesBreakdownBySource)
+		f := breakdownFilter(model.SalesBreakdownRevenue, model.SalesBreakdownByItem)
 		f.Search = "face"
 		stmt, err := repository.BuildSalesBreakdownSummaryQuery(f)
 		require.NoError(t, err)
@@ -209,7 +194,7 @@ func TestBuildSalesBreakdownQueryRejectsInvalidInput(t *testing.T) {
 		{"unknown type", breakdownQuery(breakdownFilter("budget", model.SalesBreakdownByClient), model.SalesBreakdownSortName, false)},
 		{"unknown grouping", breakdownQuery(breakdownFilter(model.SalesBreakdownRevenue, "region"), model.SalesBreakdownSortName, false)},
 		{"unknown sort key", breakdownQuery(breakdownFilter(model.SalesBreakdownRevenue, model.SalesBreakdownByClient), "name; DROP TABLE jobs", false)},
-		{"account number outside clients", breakdownQuery(breakdownFilter(model.SalesBreakdownRevenue, model.SalesBreakdownByTag), model.SalesBreakdownSortAccountNumber, false)},
+		{"account number outside clients", breakdownQuery(breakdownFilter(model.SalesBreakdownRevenue, model.SalesBreakdownByService), model.SalesBreakdownSortAccountNumber, false)},
 		{"a measure on the forecast", breakdownQuery(measured, model.SalesBreakdownSortName, false)},
 		{"methods on the forecast", breakdownQuery(methods, model.SalesBreakdownSortName, false)},
 		{"unknown measure", breakdownQuery(badMeasure, model.SalesBreakdownSortName, false)},
@@ -247,26 +232,6 @@ func TestBuildSalesBreakdownQueryNeverPutsCallerTextInSQL(t *testing.T) {
 	}
 	require.Contains(t, flat, "drop table payments", "hostile text must travel as a bind argument")
 	requirePlaceholdersMatchArgs(t, stmt)
-}
-
-func TestBuildSalesBreakdownListQueryFactsCarryTheStaffMember(t *testing.T) {
-	forecast, err := repository.BuildSalesBreakdownListQuery(breakdownQuery(breakdownFilter(model.SalesBreakdownForecast, model.SalesBreakdownByStaff), model.SalesBreakdownSortName, false))
-	require.NoError(t, err)
-	require.Contains(t, forecast.SQL, "NULL::bigint AS invoice_id, j.assigned_to AS staff_id", "the forecast: the job's assignee")
-
-	revenue, err := repository.BuildSalesBreakdownListQuery(breakdownQuery(breakdownFilter(model.SalesBreakdownRevenue, model.SalesBreakdownByStaff), model.SalesBreakdownSortName, false))
-	require.NoError(t, err)
-	require.Contains(t, revenue.SQL, "i.id AS invoice_id, p.received_by AS staff_id", "revenue: whoever took the payment")
-	require.Contains(t, revenue.SQL, "SELECT 4, ca.id, i.customer_id, i.job_id, i.id, NULL::bigint,", "used credit has no one who took it")
-}
-
-func TestBuildSalesBreakdownListQueryTagsComeFromLiveInvoicesOnly(t *testing.T) {
-	for _, ty := range []model.SalesBreakdownType{model.SalesBreakdownForecast, model.SalesBreakdownRevenue} {
-		stmt, err := repository.BuildSalesBreakdownListQuery(breakdownQuery(breakdownFilter(ty, model.SalesBreakdownByTag), model.SalesBreakdownSortName, false))
-		require.NoError(t, err)
-		require.Contains(t, stmt.SQL, "WHERE b.deleted_at IS NULL AND b.status <> 'void'\n          AND CASE WHEN f.invoice_id IS NOT NULL THEN b.id = f.invoice_id ELSE b.job_id = f.job_id END",
-			"one rule for the invoices that lend their tags, whatever the fact")
-	}
 }
 
 func TestBuildSalesBreakdownListQueryItemSharesAddUpToTheAmount(t *testing.T) {

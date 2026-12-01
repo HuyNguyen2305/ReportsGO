@@ -13,7 +13,6 @@ type CustomerRepository interface {
 	// Page returns one page and, when withSummary is set, the count of the whole filtered set, both read from
 	// one snapshot so the summary always describes the rows' set.
 	Page(ctx context.Context, q model.CustomerQuery, withSummary bool) (model.CustomerPage, error)
-	LeadSources(ctx context.Context) ([]model.LeadSource, error)
 }
 
 // CustomerService implements the New Customers report.
@@ -70,21 +69,4 @@ func (s *CustomerService) List(ctx context.Context, p ListCustomersParams) (*Lis
 	}
 	res.Items = rows
 	return res, nil
-}
-
-// CustomerFilterOptions are the choices offered by the report's filter dropdowns.
-type CustomerFilterOptions struct {
-	LeadSources []model.LeadSource
-}
-
-// FilterOptions returns the lead sources that can be filtered on.
-func (s *CustomerService) FilterOptions(ctx context.Context) (*CustomerFilterOptions, error) {
-	sources, err := s.repo.LeadSources(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load filter options: %w", err)
-	}
-	if sources == nil {
-		sources = []model.LeadSource{}
-	}
-	return &CustomerFilterOptions{LeadSources: sources}, nil
 }

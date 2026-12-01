@@ -24,9 +24,8 @@ func toTotalSaleListResponse(res *service.ListTotalSalesResult) dto.TotalSaleLis
 	}
 	if res.Summary != nil {
 		out.Summary = &dto.TotalSaleSummaryResponse{
-			Count:      res.Summary.Count,
-			Amount:     res.Summary.Amount.String(),
-			WithoutTax: res.Summary.WithoutTax.String(),
+			Count:  res.Summary.Count,
+			Amount: res.Summary.Amount.String(),
 		}
 	}
 	return out
@@ -40,7 +39,6 @@ func toTotalSaleResponse(r model.TotalSaleRow) dto.TotalSaleResponse {
 		Date:          r.Date.Format(dateLayout),
 		Status:        string(r.Status),
 		Amount:        r.Amount.String(),
-		WithoutTax:    r.WithoutTax.String(),
 	}
 }
 

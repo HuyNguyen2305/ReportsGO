@@ -24,8 +24,6 @@ func fullJobFilter() model.JobFilter {
 		CreatedBefore:  time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 		Statuses:       []model.JobStatus{model.JobCompleted, model.JobCancelled},
 		ServiceTypeIDs: []int64{1, 2},
-		LeadSourceIDs:  []int64{3},
-		AssignedToIDs:  []int64{2, 1},
 		Search:         "saliba",
 	}
 }
@@ -37,7 +35,6 @@ func TestBuildJobListQueryDefault(t *testing.T) {
 	require.Contains(t, stmt.SQL, "FROM jobs j")
 	require.Contains(t, stmt.SQL, "JOIN customers c ON c.id = j.customer_id")
 	require.Contains(t, stmt.SQL, "JOIN service_types st ON st.id = j.service_type_id")
-	require.Contains(t, stmt.SQL, "LEFT JOIN lead_sources ls ON ls.id = j.lead_source_id")
 	require.Contains(t, stmt.SQL, "JOIN service_locations sl ON sl.id = j.location_id", "the address is the job's own location")
 	require.Contains(t, stmt.SQL, "SELECT p.number FROM customer_phones p WHERE p.customer_id = c.id ORDER BY p.id LIMIT 1",
 		"the phone is the customer's first one")
@@ -58,7 +55,6 @@ func TestBuildJobListQueryEverySortKeyAndDirection(t *testing.T) {
 		model.JobSortServiceType:   {"lower(st.name)", "text"},
 		model.JobSortPhone:         {"lower(coalesce(ph.number, ''))", "text"},
 		model.JobSortAddress:       {"lower(sl.address_line1)", "text"},
-		model.JobSortSource:        {"lower(coalesce(ls.name, ''))", "text"},
 		model.JobSortInvoiceValue:  {"j.invoice_value", "numeric"},
 		model.JobSortCreatedAt:     {"j.created_at", "timestamptz"},
 		model.JobSortStatus:        {"j.status::text", "text"},
@@ -119,8 +115,6 @@ func TestBuildJobListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 		time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 		[]string{"completed", "cancelled"},
 		[]int64{1, 2},
-		[]int64{3},
-		[]int64{2, 1},
 		"%saliba%",
 		"2026-10-12T08:00:00.000000Z",
 		int64(9),
@@ -132,16 +126,14 @@ func TestBuildJobListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 		"j.created_at < $2::timestamptz",
 		"j.status::text = ANY($3::text[])",
 		"j.service_type_id = ANY($4::bigint[])",
-		"j.lead_source_id = ANY($5::bigint[])",
-		"j.assigned_to = ANY($6::bigint[])",
-		"c.display_name ILIKE $7",
-		"c.account_number ILIKE $7",
-		"st.name ILIKE $7",
-		"ph.number ILIKE $7",
-		"sl.address_line1 ILIKE $7",
-		"sl.city ILIKE $7",
-		"(($8::text)::timestamptz, $9::bigint)",
-		"LIMIT $10",
+		"c.display_name ILIKE $5",
+		"c.account_number ILIKE $5",
+		"st.name ILIKE $5",
+		"ph.number ILIKE $5",
+		"sl.address_line1 ILIKE $5",
+		"sl.city ILIKE $5",
+		"(($6::text)::timestamptz, $7::bigint)",
+		"LIMIT $8",
 	} {
 		require.Contains(t, stmt.SQL, want)
 	}

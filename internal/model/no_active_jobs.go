@@ -2,22 +2,6 @@ package model
 
 import "time"
 
-// CustomerStatus is the status shown on the customer (the "All Statuses" filter of the w/o Active Jobs reports).
-type CustomerStatus string
-
-// Customer statuses.
-const (
-	CustomerStatusActive   CustomerStatus = "active"
-	CustomerStatusInactive CustomerStatus = "inactive"
-	CustomerStatusLead     CustomerStatus = "lead"
-	CustomerStatusArchived CustomerStatus = "archived"
-)
-
-// CustomerStatuses lists every valid CustomerStatus.
-var CustomerStatuses = []CustomerStatus{
-	CustomerStatusActive, CustomerStatusInactive, CustomerStatusLead, CustomerStatusArchived,
-}
-
 // NoActiveJobsGrain says what a row of the w/o Active Jobs report is: a customer or a service location. An active job
 // is one that is not cancelled and not deleted (unconfirmed, confirmed or completed); a customer (or location) without one is listed.
 type NoActiveJobsGrain string
@@ -34,7 +18,6 @@ type NoActiveJobsSortKey string
 
 // w/o Active Jobs sort keys. Address, City and Zip exist for the locations grain only.
 const (
-	NoActiveJobsSortStatus          NoActiveJobsSortKey = "status"
 	NoActiveJobsSortAccountNumber   NoActiveJobsSortKey = "account_number"
 	NoActiveJobsSortCustomer        NoActiveJobsSortKey = "customer"
 	NoActiveJobsSortAddress         NoActiveJobsSortKey = "address"
@@ -47,13 +30,13 @@ const (
 
 // NoActiveJobsCustomerSortKeys lists the sort keys of the customers grain.
 var NoActiveJobsCustomerSortKeys = []NoActiveJobsSortKey{
-	NoActiveJobsSortStatus, NoActiveJobsSortAccountNumber, NoActiveJobsSortCustomer,
+	NoActiveJobsSortAccountNumber, NoActiveJobsSortCustomer,
 	NoActiveJobsSortLastServiceType, NoActiveJobsSortJobStatus, NoActiveJobsSortLastServiceDate,
 }
 
 // NoActiveJobsLocationSortKeys lists the sort keys of the locations grain.
 var NoActiveJobsLocationSortKeys = []NoActiveJobsSortKey{
-	NoActiveJobsSortStatus, NoActiveJobsSortAccountNumber, NoActiveJobsSortCustomer,
+	NoActiveJobsSortAccountNumber, NoActiveJobsSortCustomer,
 	NoActiveJobsSortAddress, NoActiveJobsSortCity, NoActiveJobsSortZip,
 	NoActiveJobsSortLastServiceType, NoActiveJobsSortJobStatus, NoActiveJobsSortLastServiceDate,
 }
@@ -74,8 +57,6 @@ type NoActiveJobsSort struct {
 
 // NoActiveJobsFilter narrows the report. An empty list means "All".
 type NoActiveJobsFilter struct {
-	// Statuses are the customer's status; on the locations grain it is the status of the location's customer.
-	Statuses []CustomerStatus
 	// Search matches, case-insensitively and as a substring, the customer name, account number and phone, and on the
 	// locations grain also the address, city and zip. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -115,7 +96,6 @@ type NoActiveJobsRow struct {
 	// ID is the customer id on the customers grain and the location id on the locations grain.
 	ID            int64
 	CustomerID    int64
-	Status        CustomerStatus
 	AccountNumber string
 	CustomerName  string
 	Phone         *string

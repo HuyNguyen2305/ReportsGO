@@ -22,7 +22,6 @@ var jobSorts = map[model.JobSortKey]sortSpec{
 	model.JobSortServiceType:   {expr: `lower(st.name)`, cast: "text"},
 	model.JobSortPhone:         {expr: `lower(coalesce(ph.number, ''))`, cast: "text"},
 	model.JobSortAddress:       {expr: `lower(sl.address_line1)`, cast: "text"},
-	model.JobSortSource:        {expr: `lower(coalesce(ls.name, ''))`, cast: "text"},
 	model.JobSortInvoiceValue:  {expr: `j.invoice_value`, cast: "numeric"},
 	model.JobSortCreatedAt:     {expr: `j.created_at`, text: jobCreatedAtText, cast: "timestamptz"},
 	model.JobSortStatus:        {expr: `j.status::text`, cast: "text"},
@@ -36,7 +35,6 @@ FROM jobs j
 JOIN customers c ON c.id = j.customer_id
 JOIN service_types st ON st.id = j.service_type_id
 JOIN service_locations sl ON sl.id = j.location_id
-LEFT JOIN lead_sources ls ON ls.id = j.lead_source_id
 LEFT JOIN LATERAL (
     SELECT p.number FROM customer_phones p WHERE p.customer_id = c.id ORDER BY p.id LIMIT 1
 ) ph ON true`
@@ -56,12 +54,6 @@ func applyJobFilter(w *whereBuilder, f model.JobFilter) {
 	}
 	if len(f.ServiceTypeIDs) > 0 {
 		w.add("j.service_type_id = ANY(" + w.arg(f.ServiceTypeIDs) + "::bigint[])")
-	}
-	if len(f.LeadSourceIDs) > 0 {
-		w.add("j.lead_source_id = ANY(" + w.arg(f.LeadSourceIDs) + "::bigint[])")
-	}
-	if len(f.AssignedToIDs) > 0 {
-		w.add("j.assigned_to = ANY(" + w.arg(f.AssignedToIDs) + "::bigint[])")
 	}
 	applySearchOn(w, f.Search, "c.display_name", "c.account_number", "st.name", "ph.number", "sl.address_line1", "sl.city")
 }
@@ -85,7 +77,7 @@ func BuildJobListQuery(q model.JobQuery) (Statement, error) {
 	limit := w.arg(q.Limit + 1)
 
 	sql := `SELECT j.id, c.id, c.display_name, c.account_number, st.id, st.name, ph.number,
-    sl.address_line1, sl.address_line2, sl.city, sl.state, sl.postal_code, sl.county, ls.id, ls.name,
+    sl.address_line1, sl.address_line2, sl.city, sl.state, sl.postal_code, sl.county,
     (j.invoice_value * 100)::bigint, j.created_at, j.status::text,
     (` + spec.sortText() + `)::text AS sort_value` +
 		jobFrom + w.where() + orderAndLimit(jobAlias, spec, q.Sort.Desc, limit)

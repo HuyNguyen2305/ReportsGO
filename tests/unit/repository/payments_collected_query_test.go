@@ -13,9 +13,8 @@ import (
 
 func defaultPaymentCollectedQuery() model.PaymentCollectedQuery {
 	return model.PaymentCollectedQuery{
-		Filter: model.PaymentCollectedFilter{PaymentFor: model.PaymentForInvoices},
-		Sort:   model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate, Desc: true},
-		Limit:  50,
+		Sort:  model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate, Desc: true},
+		Limit: 50,
 	}
 }
 
@@ -23,18 +22,13 @@ func fullPaymentCollectedFilter() model.PaymentCollectedFilter {
 	return model.PaymentCollectedFilter{
 		DateFrom:    time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 		DateTo:      time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
-		PaymentFor:  model.PaymentForInvoices,
 		Methods:     []model.PaymentMethod{model.MethodCard, model.MethodCheck},
 		CustomerIDs: []int64{3, 5},
-		StaffIDs:    []int64{1, 2},
 		Search:      "85004",
 	}
 }
 
-const (
-	withoutTaxSQL = "(CASE WHEN i.id IS NULL OR i.total = 0 THEN p.amount\n    ELSE p.amount - tx.tax END)"
-	stateSQL      = "NULLIF(sl.state, '')"
-)
+const stateSQL = "NULLIF(sl.state, '')"
 
 func TestBuildPaymentsCollectedListQueryDefault(t *testing.T) {
 	stmt, err := repository.BuildPaymentsCollectedListQuery(defaultPaymentCollectedQuery())
@@ -45,12 +39,10 @@ func TestBuildPaymentsCollectedListQueryDefault(t *testing.T) {
 	require.Contains(t, stmt.SQL, "LEFT JOIN billing_documents i ON i.id = p.invoice_id")
 	require.Contains(t, stmt.SQL, "LEFT JOIN jobs j ON j.id = i.job_id")
 	require.Contains(t, stmt.SQL, "LEFT JOIN service_locations sl ON sl.id = j.location_id")
-	require.Contains(t, stmt.SQL, "LEFT JOIN users u ON u.id = p.received_by")
-	require.Contains(t, stmt.SQL, "FROM invoice_tax_lines l WHERE l.invoice_id = p.invoice_id")
-	require.Contains(t, stmt.SQL, "round(l.tax_amount * p.amount / NULLIF(i.total, 0), 2)", "tax rounded per line, as Sales Tax does")
+	require.NotContains(t, stmt.SQL, "users")
+	require.NotContains(t, stmt.SQL, "invoice_tax_lines")
 	require.Contains(t, stmt.SQL, "p.status = 'paid' AND p.deleted_at IS NULL", "only collected payments")
 	require.Contains(t, stmt.SQL, "p.invoice_id IS NOT NULL")
-	require.NotContains(t, stmt.SQL, "credit_id IS NOT NULL")
 	require.Contains(t, stmt.SQL, "ORDER BY p.payment_date DESC, p.id DESC")
 	require.Contains(t, stmt.SQL, "LIMIT $1")
 	require.Equal(t, []any{51}, stmt.Args, "one extra row is fetched to detect another page")
@@ -62,43 +54,17 @@ func TestBuildPaymentsCollectedListQuerySelectsTheDerivedColumns(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Contains(t, stmt.SQL, stateSQL)
-	require.Contains(t, stmt.SQL, "u.id, u.full_name")
 	require.Contains(t, stmt.SQL, "(p.amount * 100)::bigint")
-	require.Contains(t, stmt.SQL, "("+withoutTaxSQL+" * 100)::bigint")
-}
-
-func TestBuildPaymentsCollectedListQueryPaymentFor(t *testing.T) {
-	tests := []struct {
-		paymentFor model.PaymentFor
-		want       string
-		absent     string
-	}{
-		{model.PaymentForInvoices, "p.invoice_id IS NOT NULL", "p.credit_id IS NOT NULL"},
-		{"", "p.invoice_id IS NOT NULL", "p.credit_id IS NOT NULL"},
-		{model.PaymentForCredits, "p.credit_id IS NOT NULL", "p.invoice_id IS NOT NULL"},
-	}
-	for _, tt := range tests {
-		t.Run(string(tt.paymentFor), func(t *testing.T) {
-			q := defaultPaymentCollectedQuery()
-			q.Filter.PaymentFor = tt.paymentFor
-			stmt, err := repository.BuildPaymentsCollectedListQuery(q)
-			require.NoError(t, err)
-			require.Contains(t, stmt.SQL, tt.want)
-			require.NotContains(t, stmt.SQL, tt.absent)
-		})
-	}
 }
 
 func TestBuildPaymentsCollectedListQueryEverySortKeyAndDirection(t *testing.T) {
 	wantExpr := map[model.PaymentCollectedSortKey]struct{ expr, cast string }{
-		model.PaymentCollectedSortPaymentFor:   {"lower(coalesce(i.document_number, 'credit'))", "text"},
+		model.PaymentCollectedSortPaymentFor:   {"lower(i.document_number)", "text"},
 		model.PaymentCollectedSortCustomer:     {"lower(c.display_name)", "text"},
 		model.PaymentCollectedSortMethod:       {"p.method_type::text", "text"},
 		model.PaymentCollectedSortServiceState: {"lower(coalesce(" + stateSQL + ", ''))", "text"},
-		model.PaymentCollectedSortStaff:        {"lower(coalesce(u.full_name, ''))", "text"},
 		model.PaymentCollectedSortDate:         {"p.payment_date", "date"},
 		model.PaymentCollectedSortAmount:       {"p.amount", "numeric"},
-		model.PaymentCollectedSortWithoutTax:   {withoutTaxSQL, "numeric"},
 	}
 	require.Len(t, wantExpr, len(model.PaymentCollectedSortKeys), "every key must be covered by this test")
 
@@ -142,7 +108,6 @@ func TestBuildPaymentsCollectedListQueryFiltersAddClausesAndArgsInOrder(t *testi
 		time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
 		[]string{"card", "check"},
 		[]int64{3, 5},
-		[]int64{1, 2},
 		"%85004%",
 		"2026-10-12",
 		int64(9),
@@ -154,12 +119,11 @@ func TestBuildPaymentsCollectedListQueryFiltersAddClausesAndArgsInOrder(t *testi
 		"p.payment_date <= $2::date",
 		"p.method_type::text = ANY($3::text[])",
 		"p.customer_id = ANY($4::bigint[])",
-		"p.received_by = ANY($5::bigint[])",
-		"i.document_number ILIKE $6",
-		"c.account_number ILIKE $6",
-		"c.display_name ILIKE $6",
-		"(($7::text)::date, $8::bigint)",
-		"LIMIT $9",
+		"i.document_number ILIKE $5",
+		"c.account_number ILIKE $5",
+		"c.display_name ILIKE $5",
+		"(($6::text)::date, $7::bigint)",
+		"LIMIT $8",
 	} {
 		require.Contains(t, stmt.SQL, want)
 	}
@@ -170,7 +134,7 @@ func TestBuildPaymentsCollectedListQueryEmptyFiltersAddNothingBeyondTheCollected
 	stmt, err := repository.BuildPaymentsCollectedListQuery(defaultPaymentCollectedQuery())
 	require.NoError(t, err)
 
-	for _, absent := range []string{"payment_date >=", "payment_date <=", "method_type::text = ANY", "customer_id = ANY", "received_by = ANY", "ILIKE", "(($"} {
+	for _, absent := range []string{"payment_date >=", "payment_date <=", "method_type::text = ANY", "customer_id = ANY", "ILIKE", "(($"} {
 		require.NotContains(t, stmt.SQL, absent)
 	}
 	require.Len(t, stmt.Args, 1)
@@ -202,10 +166,10 @@ func TestBuildPaymentsCollectedListQueryRejectsInvalidInput(t *testing.T) {
 	}{
 		{"unknown sort key", func(q *model.PaymentCollectedQuery) { q.Sort.Key = "id; DROP TABLE payments" }},
 		{"another report's sort key", func(q *model.PaymentCollectedQuery) { q.Sort.Key = "payment_date" }},
+		{"removed sort key", func(q *model.PaymentCollectedQuery) { q.Sort.Key = "staff" }},
 		{"empty sort key", func(q *model.PaymentCollectedQuery) { q.Sort.Key = "" }},
 		{"zero limit", func(q *model.PaymentCollectedQuery) { q.Limit = 0 }},
 		{"negative limit", func(q *model.PaymentCollectedQuery) { q.Limit = -5 }},
-		{"unknown payment_for", func(q *model.PaymentCollectedQuery) { q.Filter.PaymentFor = "everything" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -238,21 +202,13 @@ func TestBuildPaymentsCollectedListQueryNeverPutsCallerTextInSQL(t *testing.T) {
 }
 
 func TestBuildPaymentsCollectedSummaryQuery(t *testing.T) {
-	stmt, err := repository.BuildPaymentsCollectedSummaryQuery(fullPaymentCollectedFilter())
-	require.NoError(t, err)
+	stmt := repository.BuildPaymentsCollectedSummaryQuery(fullPaymentCollectedFilter())
 
 	require.Contains(t, stmt.SQL, "SELECT count(*)")
 	require.Contains(t, stmt.SQL, "COALESCE(SUM(p.amount * 100), 0)::bigint")
-	require.Contains(t, stmt.SQL, "COALESCE(SUM("+withoutTaxSQL+" * 100), 0)::bigint",
-		"the footer adds up the same rounded expression the rows show")
 	require.NotContains(t, stmt.SQL, "ORDER BY")
 	require.NotContains(t, stmt.SQL, "LIMIT")
 	requirePlaceholdersMatchArgs(t, stmt)
-}
-
-func TestBuildPaymentsCollectedSummaryQueryRejectsUnknownPaymentFor(t *testing.T) {
-	_, err := repository.BuildPaymentsCollectedSummaryQuery(model.PaymentCollectedFilter{PaymentFor: "bogus"})
-	require.ErrorIs(t, err, repository.ErrInvalidQuery)
 }
 
 func TestPaymentsCollectedListAndSummaryShareTheSameFilterConditions(t *testing.T) {
@@ -262,8 +218,7 @@ func TestPaymentsCollectedListAndSummaryShareTheSameFilterConditions(t *testing.
 	q.Filter = f
 	list, err := repository.BuildPaymentsCollectedListQuery(q)
 	require.NoError(t, err)
-	summary, err := repository.BuildPaymentsCollectedSummaryQuery(f)
-	require.NoError(t, err)
+	summary := repository.BuildPaymentsCollectedSummaryQuery(f)
 
 	require.Equal(t, list.Args[:len(list.Args)-1], summary.Args)
 

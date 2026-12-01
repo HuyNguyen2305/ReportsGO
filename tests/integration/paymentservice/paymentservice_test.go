@@ -44,19 +44,19 @@ func TestListDefault(t *testing.T) {
 	var wantTotal int64
 	require.NoError(t, e.pool.QueryRow(context.Background(), `
 		SELECT (sum(amount) * 100)::bigint FROM payments
-		WHERE deleted_at IS NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&wantTotal))
+		WHERE deleted_at IS NULL AND invoice_id IS NOT NULL AND payment_date BETWEEN '2026-10-01' AND '2026-10-31'`).Scan(&wantTotal))
 
 	res, err := e.svc.List(context.Background(), service.ListPaymentsParams{})
 
 	require.NoError(t, err)
-	require.Len(t, res.Items, 15)
+	require.Len(t, res.Items, 13)
 	require.Equal(t, 50, res.Limit)
 	require.False(t, res.HasMore)
 	require.Empty(t, res.NextCursor)
 	require.Equal(t, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), res.From)
 	require.Equal(t, time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC), res.To)
 	require.NotNil(t, res.Summary)
-	require.EqualValues(t, 15, res.Summary.Count)
+	require.EqualValues(t, 13, res.Summary.Count)
 	require.EqualValues(t, wantTotal, res.Summary.Total, "the total matches an independent query")
 	require.Equal(t, "2026-10-21", res.Items[0].Date.Format("2006-01-02"), "newest first")
 }
@@ -71,7 +71,7 @@ func TestFollowingNextCursorWalksEveryKeyAndDirectionExactly(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%s/limit=%d", key, order, limit), func(t *testing.T) {
 					all, err := e.svc.List(ctx, service.ListPaymentsParams{Sort: string(key), Order: order, Limit: "200"})
 					require.NoError(t, err)
-					require.Len(t, all.Items, 15)
+					require.Len(t, all.Items, 13)
 
 					p := service.ListPaymentsParams{Sort: string(key), Order: order, Limit: fmt.Sprint(limit)}
 					var got []model.PaymentRow
@@ -83,7 +83,7 @@ func TestFollowingNextCursorWalksEveryKeyAndDirectionExactly(t *testing.T) {
 						require.Equal(t, limit, res.Limit)
 						if page == 0 {
 							require.NotNil(t, res.Summary, "the first page carries the count")
-							require.EqualValues(t, 15, res.Summary.Count)
+							require.EqualValues(t, 13, res.Summary.Count)
 							require.Equal(t, all.Summary.Total, res.Summary.Total)
 						} else {
 							require.Nil(t, res.Summary, "later pages do not")
@@ -113,13 +113,13 @@ func TestFiltersAgreeWithTheCountAndTotal(t *testing.T) {
 		params    service.ListPaymentsParams
 		wantCount int
 	}{
-		{"paid", service.ListPaymentsParams{Status: []string{"paid"}}, 12},
+		{"paid", service.ListPaymentsParams{Status: []string{"paid"}}, 10},
 		{"failed or refunded, mixed case", service.ListPaymentsParams{Status: []string{"Failed", "REFUNDED"}}, 2},
-		{"card", service.ListPaymentsParams{Method: []string{"card"}}, 7},
-		{"check or other", service.ListPaymentsParams{Method: []string{"check", "other"}}, 7},
+		{"card", service.ListPaymentsParams{Method: []string{"card"}}, 6},
+		{"check or other", service.ListPaymentsParams{Method: []string{"check", "other"}}, 6},
 		{"card and pending", service.ListPaymentsParams{Method: []string{"card"}, Status: []string{"pending"}}, 0},
 		{"deleted tab", service.ListPaymentsParams{Lifecycle: "deleted"}, 1},
-		{"one day", service.ListPaymentsParams{From: "2026-10-15", To: "2026-10-15"}, 8},
+		{"one day", service.ListPaymentsParams{From: "2026-10-15", To: "2026-10-15"}, 6},
 		{"the last day is included", service.ListPaymentsParams{From: "2026-10-21", To: "2026-10-21"}, 1},
 		{"open start", service.ListPaymentsParams{To: "2026-10-10"}, 3},
 		{"open end", service.ListPaymentsParams{From: "2026-10-16"}, 2},

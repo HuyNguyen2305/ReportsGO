@@ -75,11 +75,9 @@ func TestNoActiveJobsListDefaults(t *testing.T) {
 
 func TestNoActiveJobsListNormalizesFilters(t *testing.T) {
 	q, _ := runNoActiveJobs(t, model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{
-		Status: []string{" LEAD ", "inactive", "lead", ""},
 		Search: "  saka ",
 	}, nil)
 
-	require.Equal(t, []model.CustomerStatus{model.CustomerStatusLead, model.CustomerStatusInactive}, q.Filter.Statuses)
 	require.Equal(t, "saka", q.Filter.Search)
 }
 
@@ -91,7 +89,7 @@ func TestNoActiveJobsListSort(t *testing.T) {
 		want        model.NoActiveJobsSort
 	}{
 		{"neither: customer A to Z", model.NoActiveJobsCustomers, "", "", model.NoActiveJobsSort{Key: model.NoActiveJobsSortCustomer}},
-		{"a key alone is ascending", model.NoActiveJobsCustomers, "status", "", model.NoActiveJobsSort{Key: model.NoActiveJobsSortStatus}},
+		{"a key alone is ascending", model.NoActiveJobsCustomers, "account_number", "", model.NoActiveJobsSort{Key: model.NoActiveJobsSortAccountNumber}},
 		{"a key and desc", model.NoActiveJobsCustomers, "last_service_date", "desc", model.NoActiveJobsSort{Key: model.NoActiveJobsSortLastServiceDate, Desc: true}},
 		{"an order alone sorts by customer", model.NoActiveJobsLocations, "", "desc", model.NoActiveJobsSort{Key: model.NoActiveJobsSortCustomer, Desc: true}},
 		{"a location key", model.NoActiveJobsLocations, " ZIP ", "", model.NoActiveJobsSort{Key: model.NoActiveJobsSortZip}},
@@ -114,7 +112,7 @@ func TestNoActiveJobsListSort(t *testing.T) {
 
 	t.Run("address columns exist for locations only", func(t *testing.T) {
 		got := rejectsNoActiveJobs(t, model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{Sort: "city"})
-		require.Equal(t, "must be one of: status, account_number, customer, last_service_type, job_status, last_service_date", got["sort"])
+		require.Equal(t, "must be one of: account_number, customer, last_service_type, job_status, last_service_date", got["sort"])
 	})
 }
 
@@ -187,7 +185,6 @@ func TestNoActiveJobsListRejectsInvalidInput(t *testing.T) {
 		field string
 		msg   string
 	}{
-		{"unknown status", service.ListNoActiveJobsParams{Status: []string{"vip"}}, "status", "must be one of: active, inactive, lead, archived"},
 		{"search too long", service.ListNoActiveJobsParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
 		{"bad order", service.ListNoActiveJobsParams{Order: "up"}, "order", "must be asc or desc"},
 		{"limit zero", service.ListNoActiveJobsParams{Limit: "0"}, "limit", "must be a whole number between 1 and 200"},
@@ -202,7 +199,7 @@ func TestNoActiveJobsListRejectsInvalidInput(t *testing.T) {
 
 	t.Run("a cursor from another sort is rejected", func(t *testing.T) {
 		_, page1 := runNoActiveJobs(t, model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{Limit: "1"}, noActiveJobsRows(2))
-		got := rejectsNoActiveJobs(t, model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{Sort: "status", Cursor: page1.NextCursor})
+		got := rejectsNoActiveJobs(t, model.NoActiveJobsCustomers, service.ListNoActiveJobsParams{Sort: "account_number", Cursor: page1.NextCursor})
 		require.Equal(t, "does not match the requested sort", got["cursor"])
 	})
 }
@@ -236,7 +233,6 @@ func TestNewNoActiveJobsServiceDefaultsToUTC(t *testing.T) {
 // the cursor tests -------------------------------------------------------------------------------------------------
 
 var noActiveJobsSortValue = map[model.NoActiveJobsSortKey]string{
-	model.NoActiveJobsSortStatus:          "inactive",
 	model.NoActiveJobsSortAccountNumber:   "63716",
 	model.NoActiveJobsSortCustomer:        "william saliba",
 	model.NoActiveJobsSortAddress:         "12 alaba street",
@@ -300,7 +296,7 @@ func TestNoActiveJobsCursorRejectsInvalidCursors(t *testing.T) {
 		{"not json", encode("hello"), customerAsc},
 		{"unknown field", encode(`{"k":"customer","d":false,"v":"a","id":1,"x":1}`), customerAsc},
 		{"id missing", encode(`{"k":"customer","d":false,"v":"a"}`), customerAsc},
-		{"another sort key", encode(`{"k":"status","d":false,"v":"a","id":1}`), customerAsc},
+		{"another sort key", encode(`{"k":"job_status","d":false,"v":"a","id":1}`), customerAsc},
 		{"another direction", encode(`{"k":"customer","d":true,"v":"a","id":1}`), customerAsc},
 		{"date that is not a timestamp", encode(`{"k":"last_service_date","d":false,"v":"2026-10-15","id":1}`), dateAsc},
 	}

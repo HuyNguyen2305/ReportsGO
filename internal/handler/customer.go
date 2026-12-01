@@ -14,7 +14,6 @@ import (
 // CustomerService is what the handler needs from the service layer. *service.CustomerService satisfies it.
 type CustomerService interface {
 	List(ctx context.Context, p service.ListCustomersParams) (*service.ListCustomersResult, error)
-	FilterOptions(ctx context.Context) (*service.CustomerFilterOptions, error)
 }
 
 // CustomerHandler serves the New Customers report. It is a RouteRegistrar, mounted under ReportsPrefix.
@@ -57,20 +56,15 @@ func (h *CustomerHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, toCustomerListResponse(res))
 }
 
-// Filters serves the data behind the report's filter controls.
+// Filters serves the choices behind the report's filter controls. They are fixed, so no service call is made.
 func (h *CustomerHandler) Filters(c *gin.Context) {
-	opts, err := h.svc.FilterOptions(c.Request.Context())
-	if err != nil {
-		RespondError(c, h.logger, err)
-		return
-	}
-	c.JSON(http.StatusOK, toCustomerFiltersResponse(opts))
+	c.JSON(http.StatusOK, toCustomerFiltersResponse())
 }
 
 // Query parameters accepted by the list endpoint.
 var (
 	customerSingleValueParams = []string{"from", "to", "q", "sort", "order", "limit", "cursor"}
-	customerMultiValueParams  = []string{"lead_source_id"}
+	customerMultiValueParams  = []string{}
 )
 
 // parseCustomerQuery turns the raw query string into service params. See parseStrictQuery for what is rejected.
@@ -81,13 +75,12 @@ func parseCustomerQuery(rawQuery string) (service.ListCustomersParams, error) {
 	}
 
 	return service.ListCustomersParams{
-		From:          values.Get("from"),
-		To:            values.Get("to"),
-		Search:        values.Get("q"),
-		Sort:          values.Get("sort"),
-		Order:         values.Get("order"),
-		Limit:         values.Get("limit"),
-		Cursor:        values.Get("cursor"),
-		LeadSourceIDs: flatten(values["lead_source_id"]),
+		From:   values.Get("from"),
+		To:     values.Get("to"),
+		Search: values.Get("q"),
+		Sort:   values.Get("sort"),
+		Order:  values.Get("order"),
+		Limit:  values.Get("limit"),
+		Cursor: values.Get("cursor"),
 	}, nil
 }

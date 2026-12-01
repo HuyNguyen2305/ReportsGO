@@ -16,16 +16,15 @@ It works exactly like the [Invoices report](invoices.md); only the columns, the 
 ### Query parameters
 
 Anything not listed here is rejected (see [Strictness](#strictness)). That includes the invoice-only filters
-`service_id`, `tag_id` and `payment_term_id`.
+`service_id`.
 
 | Parameter | Type | Meaning | Default |
 |---|---|---|---|
 | `from`, `to` | `YYYY-MM-DD` | Inclusive estimate date range. If **both** are missing the range is the current calendar month (in the server's `APP_TIMEZONE`, UTC by default). If only one is sent, the other end is open. `to` must not be before `from`. | current month |
-| `lifecycle` | `active` \| `archived` \| `deleted` | The Active / Archived / Deleted tab. | `active` |
+| `lifecycle` | `active` \| `deleted` | The Active / Deleted tab. | `active` |
 | `status` | multi | `draft`, `sent`, `accepted`, `declined` | all |
-| `signature_status` | multi | `draft`, `pending`, `signed`, `declined` | all |
 | `q` | text | Case-insensitive substring search over estimate number, account number, customer name and billing email. `%`, `_` and `\` are matched literally. At most 100 characters. | none |
-| `sort` | key | `account_number`, `estimate_number`, `customer`, `phone`, `billing_email`, `created_by`, `date`, `total`, `status`, `signature_status` | `date` |
+| `sort` | key | `account_number`, `estimate_number`, `customer`, `phone`, `billing_email`, `date`, `total`, `status` | `date` |
 | `order` | `asc` \| `desc` | Sort direction. With neither `sort` nor `order`: newest first (`date` descending). With `sort` but no `order`: ascending. | see left |
 | `limit` | integer 1 to 200 | Page size. Out of range is an error, not clamped. | 50 |
 | `cursor` | opaque | `page.next_cursor` from the previous response. Must be used with the same `sort` and `order`. | first page |
@@ -51,11 +50,9 @@ Number columns are identifiers, not quantities: `account_number` and `estimate_n
       "customer": { "id": 4, "name": "# Â" },
       "phone": null,
       "billing_email": null,
-      "created_by": "Thọ Nguyễn Quang",
       "date": "2026-10-21",
       "total": "75.50",
-      "status": "declined",
-      "signature_status": "declined"
+      "status": "declined"
     },
     {
       "id": 43,
@@ -64,11 +61,9 @@ Number columns are identifiers, not quantities: `account_number` and `estimate_n
       "customer": { "id": 2, "name": "Customer 1" },
       "phone": null,
       "billing_email": null,
-      "created_by": "Thọ Nguyễn Quang",
       "date": "2026-10-21",
       "total": "150.00",
-      "status": "accepted",
-      "signature_status": "signed"
+      "status": "accepted"
     }
   ],
   "page": { "limit": 2, "has_more": true, "next_cursor": "eyJrIjoiZGF0ZSIsImQiOnRydWUsInYiOiIyMDI2LTEwLTIxIiwiaWQiOjQzfQ" },
@@ -87,17 +82,15 @@ An estimate whose customer has a phone and an email, from `?q=123183`:
   "customer": { "id": 1, "name": "#F Last Name" },
   "phone": "012222222",
   "billing_email": "d@cm.co",
-  "created_by": "Thọ Nguyễn Quang",
   "date": "2026-10-19",
   "total": "24.40",
-  "status": "draft",
-  "signature_status": "draft"
+  "status": "draft"
 }
 ```
 
 - `phone` is the customer's first phone number, meaning the one added first (lowest id); the phone's kind
-  (mobile, home, ...) is not considered. It is `null` when the customer has none. `billing_email` and
-  `created_by` are `null` when unknown.
+  (mobile, home, ...) is not considered. It is `null` when the customer has none. `billing_email` is
+  `null` when unknown.
 - `summary` totals the **whole filtered set**, not just this page, and is only present on the **first page**
   (when no `cursor` is sent). It is `null` on later pages.
   `total` includes every estimate in the filtered set, declined and draft estimates too; add a `status` filter
@@ -128,7 +121,7 @@ well-formed `X-Request-ID` sent by the client is reused).
 | 504 | `timeout` | The request or its database query timed out. |
 
 ```http
-GET /api/v1/reports/estimates?limit=0&sort=discount&status=paid
+GET /api/v1/reports/estimates?limit=0&sort=bogus&status=paid
 X-Request-ID: demo-123
 
 HTTP/1.1 422 Unprocessable Entity
@@ -141,7 +134,7 @@ HTTP/1.1 422 Unprocessable Entity
     "request_id": "demo-123",
     "details": [
       { "field": "status", "message": "must be one of: draft, sent, accepted, declined" },
-      { "field": "sort", "message": "must be one of: account_number, estimate_number, customer, phone, billing_email, created_by, date, total, status, signature_status" },
+      { "field": "sort", "message": "must be one of: account_number, estimate_number, customer, phone, billing_email, date, total, status" },
       { "field": "limit", "message": "must be a whole number between 1 and 200" }
     ]
   }
@@ -162,9 +155,8 @@ database; the lists and limits mean the frontend never has to hard-code them.
 ```json
 {
   "statuses": ["draft", "sent", "accepted", "declined"],
-  "signature_statuses": ["draft", "pending", "signed", "declined"],
-  "lifecycles": ["active", "archived", "deleted"],
-  "sort_keys": ["account_number", "estimate_number", "customer", "phone", "billing_email", "created_by", "date", "total", "status", "signature_status"],
+  "lifecycles": ["active", "deleted"],
+  "sort_keys": ["account_number", "estimate_number", "customer", "phone", "billing_email", "date", "total", "status"],
   "default_sort": { "key": "date", "order": "desc" },
   "limits": { "default": 50, "max": 200 }
 }
@@ -181,8 +173,8 @@ Browsers may call these endpoints from the origins listed in `CORS_ALLOWED_ORIGI
 # Accepted or declined estimates, largest first
 curl.exe "http://localhost:8080/api/v1/reports/estimates?status=accepted,declined&sort=total&order=desc"
 
-# Search by customer, in the archived tab
-curl.exe "http://localhost:8080/api/v1/reports/estimates?lifecycle=archived&q=alaba"
+# Search by customer, in the deleted tab
+curl.exe "http://localhost:8080/api/v1/reports/estimates?lifecycle=deleted&q=alaba"
 
 # Whole of September, two per page
 curl.exe "http://localhost:8080/api/v1/reports/estimates?from=2026-09-01&to=2026-09-30&limit=2"

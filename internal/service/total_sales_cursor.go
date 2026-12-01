@@ -21,7 +21,7 @@ func totalSaleValueKind(key model.TotalSaleSortKey) valueKind {
 	switch key {
 	case model.TotalSaleSortDate:
 		return kindDate
-	case model.TotalSaleSortAmount, model.TotalSaleSortWithoutTax:
+	case model.TotalSaleSortAmount:
 		return kindMoney
 	default:
 		return kindText

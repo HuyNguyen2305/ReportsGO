@@ -21,7 +21,7 @@ func serviceLookupValueKind(key model.ServiceLookupSortKey) valueKind {
 	switch key {
 	case model.ServiceLookupSortScheduledAt:
 		return kindTimestamp
-	case model.ServiceLookupSortInvoiceValue, model.ServiceLookupSortWithoutTax:
+	case model.ServiceLookupSortInvoiceValue:
 		return kindMoney
 	default:
 		return kindText

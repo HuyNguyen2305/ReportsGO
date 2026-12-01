@@ -16,10 +16,8 @@ var paymentCollectedSortValue = map[model.PaymentCollectedSortKey]string{
 	model.PaymentCollectedSortCustomer:     "william saliba",
 	model.PaymentCollectedSortMethod:       "card",
 	model.PaymentCollectedSortServiceState: "tx",
-	model.PaymentCollectedSortStaff:        "thọ nguyễn quang",
 	model.PaymentCollectedSortDate:         "2026-10-15",
 	model.PaymentCollectedSortAmount:       "1234.50",
-	model.PaymentCollectedSortWithoutTax:   "1121.00",
 }
 
 func TestPaymentCollectedCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
@@ -41,14 +39,12 @@ func TestPaymentCollectedCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
 	}
 }
 
-func TestPaymentCollectedCursorAcceptsTheCreditSortValueAndAnEmptyOne(t *testing.T) {
+func TestPaymentCollectedCursorAcceptsAnEmptySortValue(t *testing.T) {
 	for _, tt := range []struct {
 		key   model.PaymentCollectedSortKey
 		value string
 	}{
-		{model.PaymentCollectedSortPaymentFor, "credit"},
 		{model.PaymentCollectedSortServiceState, ""},
-		{model.PaymentCollectedSortStaff, ""},
 	} {
 		t.Run(string(tt.key)+" "+tt.value, func(t *testing.T) {
 			sort := model.PaymentCollectedSort{Key: tt.key}
@@ -65,7 +61,6 @@ func TestPaymentCollectedCursorAcceptsTheCreditSortValueAndAnEmptyOne(t *testing
 func TestPaymentCollectedCursorRejectsInvalidCursors(t *testing.T) {
 	dateAsc := model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate}
 	amountAsc := model.PaymentCollectedSort{Key: model.PaymentCollectedSortAmount}
-	withoutTaxAsc := model.PaymentCollectedSort{Key: model.PaymentCollectedSortWithoutTax}
 
 	cursorWith := func(key, value string) string {
 		return encode(`{"k":"` + key + `","d":false,"v":"` + value + `","id":1}`)
@@ -84,7 +79,6 @@ func TestPaymentCollectedCursorRejectsInvalidCursors(t *testing.T) {
 		{"another direction", encode(`{"k":"date","d":true,"v":"2026-10-01","id":1}`), dateAsc},
 		{"bad date", cursorWith("date", "2026-02-30"), dateAsc},
 		{"amount that is not money", cursorWith("amount", "abc"), amountAsc},
-		{"without tax that is not money", cursorWith("without_tax", "1.234"), withoutTaxAsc},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

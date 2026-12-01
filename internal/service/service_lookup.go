@@ -14,8 +14,6 @@ type ServiceLookupRepository interface {
 	// one snapshot so the summary always describes the rows' set.
 	Page(ctx context.Context, q model.ServiceLookupQuery, withSummary bool) (model.ServiceLookupPage, error)
 	ServiceTypes(ctx context.Context) ([]model.ServiceType, error)
-	Staff(ctx context.Context) ([]model.StaffOption, error)
-	Tags(ctx context.Context) ([]model.JobTag, error)
 }
 
 // ServiceLookupService implements the Service Lookup report.
@@ -77,23 +75,13 @@ func (s *ServiceLookupService) List(ctx context.Context, p ListServiceLookupPara
 // ServiceLookupFilterOptions are the choices offered by the report's filter dropdowns that come from data.
 type ServiceLookupFilterOptions struct {
 	ServiceTypes []model.ServiceType
-	Staff        []model.StaffOption
-	Tags         []model.JobTag
 }
 
-// FilterOptions returns the service types, staff members and tags that can be filtered on.
+// FilterOptions returns the service types that can be filtered on.
 func (s *ServiceLookupService) FilterOptions(ctx context.Context) (*ServiceLookupFilterOptions, error) {
 	types, err := s.repo.ServiceTypes(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load filter options: %w", err)
 	}
-	staff, err := s.repo.Staff(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load filter options: %w", err)
-	}
-	tags, err := s.repo.Tags(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load filter options: %w", err)
-	}
-	return &ServiceLookupFilterOptions{ServiceTypes: types, Staff: staff, Tags: tags}, nil
+	return &ServiceLookupFilterOptions{ServiceTypes: types}, nil
 }

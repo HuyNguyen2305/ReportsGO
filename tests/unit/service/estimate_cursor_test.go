@@ -13,16 +13,14 @@ import (
 
 // estimateSortValue is what the repository's sort_value column looks like for each key.
 var estimateSortValue = map[model.EstimateSortKey]string{
-	model.EstimateSortAccountNumber:   "63706",
-	model.EstimateSortNumber:          "123187",
-	model.EstimateSortCustomer:        "william saliba",
-	model.EstimateSortPhone:           "(098) 765-4321",
-	model.EstimateSortBillingEmail:    "williamsaliba@yopmail.com",
-	model.EstimateSortCreatedBy:       "thọ nguyễn quang",
-	model.EstimateSortDate:            "2026-10-12",
-	model.EstimateSortTotal:           "148.56",
-	model.EstimateSortStatus:          "accepted",
-	model.EstimateSortSignatureStatus: "signed",
+	model.EstimateSortAccountNumber: "63706",
+	model.EstimateSortNumber:        "123187",
+	model.EstimateSortCustomer:      "william saliba",
+	model.EstimateSortPhone:         "(098) 765-4321",
+	model.EstimateSortBillingEmail:  "williamsaliba@yopmail.com",
+	model.EstimateSortDate:          "2026-10-12",
+	model.EstimateSortTotal:         "148.56",
+	model.EstimateSortStatus:        "accepted",
 }
 
 func TestEstimateCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
@@ -45,8 +43,8 @@ func TestEstimateCursorRoundTripForEveryKeyAndDirection(t *testing.T) {
 }
 
 func TestEstimateCursorAcceptsEmptyTextValues(t *testing.T) {
-	// A customer without a phone and an estimate without email or creator sort as an empty string.
-	for _, key := range []model.EstimateSortKey{model.EstimateSortPhone, model.EstimateSortBillingEmail, model.EstimateSortCreatedBy} {
+	// A customer without a phone and an estimate without email sort as an empty string.
+	for _, key := range []model.EstimateSortKey{model.EstimateSortPhone, model.EstimateSortBillingEmail} {
 		t.Run(string(key), func(t *testing.T) {
 			sort := model.EstimateSort{Key: key}
 			raw := service.EncodeEstimateCursor(sort, model.EstimateRow{ID: 5, SortValue: ""})
@@ -113,8 +111,8 @@ func TestEstimateCursorRejectsInvalidCursors(t *testing.T) {
 
 // The two reports share one cursor format, so each must reject the other's cursors by key.
 func TestCursorsDoNotCrossBetweenReports(t *testing.T) {
-	invoiceCursor := service.EncodeInvoiceCursor(model.InvoiceSort{Key: model.SortDiscount},
-		model.InvoiceRow{ID: 3, SortValue: "1.23"})
+	invoiceCursor := service.EncodeInvoiceCursor(model.InvoiceSort{Key: model.SortJob},
+		model.InvoiceRow{ID: 3, SortValue: "x"})
 	_, err := service.DecodeEstimateCursor(invoiceCursor, model.EstimateSort{Key: model.EstimateSortTotal})
 	require.Error(t, err)
 
@@ -126,7 +124,7 @@ func TestCursorsDoNotCrossBetweenReports(t *testing.T) {
 
 func TestEstimateCursorAcceptsBoundaryValues(t *testing.T) {
 	t.Run("text of exactly the maximum sort length", func(t *testing.T) {
-		sort := model.EstimateSort{Key: model.EstimateSortCreatedBy}
+		sort := model.EstimateSort{Key: model.EstimateSortCustomer}
 		long := strings.Repeat("é", model.MaxSortTextLength)
 		raw := service.EncodeEstimateCursor(sort, model.EstimateRow{ID: 1, SortValue: long})
 		got, err := service.DecodeEstimateCursor(raw, sort)

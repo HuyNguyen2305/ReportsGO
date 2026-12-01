@@ -19,7 +19,6 @@ const noActiveJobsAtText = `CASE WHEN ls.at IS NULL THEN '` + noActiveJobsNever 
 // keyset condition comes only from this table, never from the caller. A row without a job sorts its last service
 // columns as empty values (and a date before all others).
 var noActiveJobsSorts = map[model.NoActiveJobsSortKey]sortSpec{
-	model.NoActiveJobsSortStatus:          {expr: `c.status::text`, cast: "text"},
 	model.NoActiveJobsSortAccountNumber:   {expr: `c.account_number`, cast: "text"},
 	model.NoActiveJobsSortCustomer:        {expr: `lower(c.display_name)`, cast: "text"},
 	model.NoActiveJobsSortAddress:         {expr: `lower(sl.address_line1)`, cast: "text"},
@@ -48,7 +47,7 @@ func grainFor(g model.NoActiveJobsGrain) (noActiveJobsGrain, error) {
 			alias:    "c",
 			from:     "FROM customers c",
 			jobScope: "%[1]s.customer_id = c.id",
-			columns: `c.id, c.id, c.status::text, c.account_number, c.display_name, ph.number,
+			columns: `c.id, c.id, c.account_number, c.display_name, ph.number,
     NULL::text, NULL::text, NULL::text, NULL::text`,
 			search: []string{"c.display_name", "c.account_number", "ph.number"},
 		}, nil
@@ -57,7 +56,7 @@ func grainFor(g model.NoActiveJobsGrain) (noActiveJobsGrain, error) {
 			alias:    "sl",
 			from:     "FROM service_locations sl\nJOIN customers c ON c.id = sl.customer_id",
 			jobScope: "%[1]s.location_id = sl.id",
-			columns: `sl.id, c.id, c.status::text, c.account_number, c.display_name, ph.number,
+			columns: `sl.id, c.id, c.account_number, c.display_name, ph.number,
     sl.address_line1, sl.address_line2, sl.city, sl.postal_code`,
 			search: []string{"c.display_name", "c.account_number", "ph.number", "sl.address_line1", "sl.city", "sl.postal_code"},
 		}, nil
@@ -92,9 +91,6 @@ LEFT JOIN LATERAL (
 func applyNoActiveJobsFilter(w *whereBuilder, g noActiveJobsGrain, f model.NoActiveJobsFilter) {
 	w.add(`NOT EXISTS (SELECT 1 FROM jobs a WHERE ` + fmt.Sprintf(g.jobScope, "a") +
 		` AND a.status <> 'cancelled' AND a.deleted_at IS NULL)`)
-	if len(f.Statuses) > 0 {
-		w.add("c.status::text = ANY(" + w.arg(toStrings(f.Statuses)) + "::text[])")
-	}
 	applySearchOn(w, f.Search, g.search...)
 }
 

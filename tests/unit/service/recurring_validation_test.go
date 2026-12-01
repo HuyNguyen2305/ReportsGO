@@ -84,15 +84,6 @@ func TestRecurringListDateRange(t *testing.T) {
 	}
 }
 
-// The other reports share the validator's date handling; their default month must not have changed.
-func TestOtherReportsStillDefaultToTheCurrentMonth(t *testing.T) {
-	q, res := runCredits(t, service.ListCreditsParams{}, nil)
-
-	require.Equal(t, date(2026, 10, 1), q.Filter.DateFrom)
-	require.Equal(t, date(2026, 10, 31), q.Filter.DateTo)
-	require.Equal(t, date(2026, 10, 1), res.From)
-}
-
 func TestRecurringListNormalizesFilters(t *testing.T) {
 	q, _ := runRecurring(t, service.ListRecurringParams{
 		Status: []string{"PAUSED", " active", "", "paused"},

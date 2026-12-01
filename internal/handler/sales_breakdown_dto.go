@@ -12,16 +12,10 @@ var salesBreakdownUnassignedLabels = map[model.SalesBreakdownType]map[model.Sale
 	model.SalesBreakdownForecast: {
 		model.SalesBreakdownByService: "Sales forecast w/o services",
 		model.SalesBreakdownByItem:    "Sales forecast w/o items",
-		model.SalesBreakdownByStaff:   "Other (no job or nobody assigned)",
-		model.SalesBreakdownBySource:  "Sales forecast w/o source",
-		model.SalesBreakdownByTag:     "Untagged",
 	},
 	model.SalesBreakdownRevenue: {
 		model.SalesBreakdownByService: "Additional invoice revenue",
 		model.SalesBreakdownByItem:    "Revenue w/o items",
-		model.SalesBreakdownByStaff:   "Other (no job or nobody assigned)",
-		model.SalesBreakdownBySource:  "Revenue w/o a source",
-		model.SalesBreakdownByTag:     "Untagged",
 	},
 }
 
@@ -75,9 +69,6 @@ func toSalesBreakdownFiltersResponse(opts *model.SalesBreakdownGroupOptions) dto
 		Groups: dto.SalesBreakdownGroupsResponse{
 			Service: make([]dto.OptionResponse, len(opts.ServiceTypes)),
 			Item:    make([]dto.OptionResponse, len(opts.Items)),
-			Staff:   make([]dto.OptionResponse, len(opts.Staff)),
-			Source:  make([]dto.OptionResponse, len(opts.Sources)),
-			Tag:     make([]dto.OptionResponse, len(opts.Tags)),
 		},
 		// Every grouping has these keys; the client grouping also has account_number.
 		SortKeys:    toStrings(model.SalesBreakdownSortKeysFor(model.SalesBreakdownByClient)),
@@ -90,15 +81,6 @@ func toSalesBreakdownFiltersResponse(opts *model.SalesBreakdownGroupOptions) dto
 	}
 	for i, o := range opts.Items {
 		out.Groups.Item[i] = dto.OptionResponse{ID: o.ID, Name: o.Name}
-	}
-	for i, o := range opts.Staff {
-		out.Groups.Staff[i] = dto.OptionResponse{ID: o.ID, Name: o.Name}
-	}
-	for i, o := range opts.Sources {
-		out.Groups.Source[i] = dto.OptionResponse{ID: o.ID, Name: o.Name}
-	}
-	for i, o := range opts.Tags {
-		out.Groups.Tag[i] = dto.OptionResponse{ID: o.ID, Name: o.Name}
 	}
 	return out
 }

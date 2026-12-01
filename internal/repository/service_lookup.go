@@ -71,28 +71,21 @@ func listServiceLookup(ctx context.Context, conn db.DBTX, q model.ServiceLookupQ
 	out := make([]model.ServiceLookupRow, 0, q.Limit+1)
 	for rows.Next() {
 		var (
-			row               model.ServiceLookupRow
-			scheduled         *time.Time
-			value, withoutTax int64
-			status            string
-			tagIDs            []int64
-			tagNames          []string
+			row       model.ServiceLookupRow
+			scheduled *time.Time
+			value     int64
+			status    string
 		)
 		if err := rows.Scan(
 			&row.ID, &row.CustomerID, &row.CustomerName, &row.Phone, &row.ServiceTypeID, &row.ServiceType, &scheduled,
 			&row.Address.Line1, &row.Address.Line2, &row.Address.City, &row.Address.State, &row.Address.Zip, &row.Address.County,
-			&value, &withoutTax, &status, &row.AssignedToID, &row.AssignedTo, &tagIDs, &tagNames, &row.SortValue,
+			&value, &status, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan service lookup report row: %w", err)
 		}
 		row.ScheduledAt = scheduled
 		row.InvoiceValue = model.Money(value)
-		row.WithoutTax = model.Money(withoutTax)
 		row.Status = model.JobStatus(status)
-		row.Tags = make([]model.JobTag, len(tagIDs))
-		for i := range tagIDs {
-			row.Tags[i] = model.JobTag{ID: tagIDs[i], Name: tagNames[i]}
-		}
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -108,30 +101,19 @@ func summarizeServiceLookup(ctx context.Context, conn db.DBTX, f model.ServiceLo
 	}
 
 	var (
-		s                 model.ServiceLookupSummary
-		value, withoutTax int64
+		s     model.ServiceLookupSummary
+		value int64
 	)
 	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(
-		&s.Count, &value, &withoutTax, &s.Tabs.Active, &s.Tabs.WorkPool, &s.Tabs.Deleted,
+		&s.Count, &value, &s.Tabs.Active, &s.Tabs.Deleted,
 	); err != nil {
 		return model.ServiceLookupSummary{}, fmt.Errorf("query service lookup summary: %w", err)
 	}
 	s.InvoiceValue = model.Money(value)
-	s.WithoutTax = model.Money(withoutTax)
 	return s, nil
 }
 
 // ServiceTypes lists the options for the Service Type filter.
 func (r *ServiceLookupRepository) ServiceTypes(ctx context.Context) ([]model.ServiceType, error) {
 	return lookup[model.ServiceType](ctx, r.conn, "service types", listServiceTypesSQL)
-}
-
-// Staff lists the options for the Assigned To filter.
-func (r *ServiceLookupRepository) Staff(ctx context.Context) ([]model.StaffOption, error) {
-	return lookup[model.StaffOption](ctx, r.conn, "staff", listStaffSQL)
-}
-
-// Tags lists the options for the Tags filter.
-func (r *ServiceLookupRepository) Tags(ctx context.Context) ([]model.JobTag, error) {
-	return lookup[model.JobTag](ctx, r.conn, "job tags", listJobTagsSQL)
 }

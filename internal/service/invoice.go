@@ -14,8 +14,6 @@ type InvoiceRepository interface {
 	// one snapshot so the summary always describes the rows' set.
 	Page(ctx context.Context, q model.InvoiceQuery, withSummary bool) (model.InvoicePage, error)
 	ServiceTypes(ctx context.Context) ([]model.ServiceType, error)
-	Tags(ctx context.Context) ([]model.InvoiceTag, error)
-	PaymentTerms(ctx context.Context) ([]model.PaymentTerm, error)
 }
 
 // InvoiceService implements the Invoices report.
@@ -77,23 +75,13 @@ func (s *InvoiceService) List(ctx context.Context, p ListInvoicesParams) (*ListI
 // InvoiceFilterOptions are the choices offered by the report's filter dropdowns.
 type InvoiceFilterOptions struct {
 	ServiceTypes []model.ServiceType
-	Tags         []model.InvoiceTag
-	PaymentTerms []model.PaymentTerm
 }
 
-// FilterOptions returns the service types, tags and payment terms that can be filtered on.
+// FilterOptions returns the service types that can be filtered on.
 func (s *InvoiceService) FilterOptions(ctx context.Context) (*InvoiceFilterOptions, error) {
 	serviceTypes, err := s.repo.ServiceTypes(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load filter options: %w", err)
 	}
-	tags, err := s.repo.Tags(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load filter options: %w", err)
-	}
-	terms, err := s.repo.PaymentTerms(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load filter options: %w", err)
-	}
-	return &InvoiceFilterOptions{ServiceTypes: serviceTypes, Tags: tags, PaymentTerms: terms}, nil
+	return &InvoiceFilterOptions{ServiceTypes: serviceTypes}, nil
 }

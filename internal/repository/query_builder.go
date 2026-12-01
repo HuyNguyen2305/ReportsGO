@@ -54,11 +54,6 @@ const (
 	parentEstimate = "estimate"
 )
 
-// creditIsPaid is the condition that a credit (joined as "cr") counts: it has at least one paid, not deleted payment.
-// A credit whose payments are all pending, failed, refunded or deleted, or that has none, is not available and cannot
-// pay an invoice. It is a constant, so it is safe to embed in SQL text.
-const creditIsPaid = `EXISTS (SELECT 1 FROM payments cp WHERE cp.credit_id = cr.id AND cp.status = 'paid' AND cp.deleted_at IS NULL)`
-
 // whereBuilder collects WHERE conditions and their bind arguments. Conditions are built only from constant
 // fragments and "$n" placeholders; every caller-supplied value goes into args.
 type whereBuilder struct {
@@ -88,7 +83,6 @@ type commonFilter struct {
 	dateFrom, dateTo time.Time
 	lifecycle        model.Lifecycle
 	statuses         []string
-	signatureStatus  []model.SignatureStatus
 }
 
 // applyCommonFilter adds the conditions shared by the invoice and estimate reports. alias is the
@@ -99,9 +93,7 @@ func applyCommonFilter(w *whereBuilder, alias string, c commonFilter) error {
 
 	switch c.lifecycle {
 	case model.LifecycleActive, "":
-		w.add(alias + ".deleted_at IS NULL AND " + alias + ".archived_at IS NULL")
-	case model.LifecycleArchived:
-		w.add(alias + ".deleted_at IS NULL AND " + alias + ".archived_at IS NOT NULL")
+		w.add(alias + ".deleted_at IS NULL")
 	case model.LifecycleDeleted:
 		w.add(alias + ".deleted_at IS NOT NULL")
 	default:
@@ -116,9 +108,6 @@ func applyCommonFilter(w *whereBuilder, alias string, c commonFilter) error {
 	}
 	if len(c.statuses) > 0 {
 		w.add(alias + ".status::text = ANY(" + w.arg(c.statuses) + "::text[])")
-	}
-	if len(c.signatureStatus) > 0 {
-		w.add(alias + ".signature_status::text = ANY(" + w.arg(toStrings(c.signatureStatus)) + "::text[])")
 	}
 	return nil
 }

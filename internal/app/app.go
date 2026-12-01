@@ -47,12 +47,8 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		service.NewInvoiceService(repository.NewInvoiceRepository(pool), clock), logger)
 	estimates := handler.NewEstimateHandler(
 		service.NewEstimateService(repository.NewEstimateRepository(pool), clock), logger)
-	documents := handler.NewDocumentHandler(
-		service.NewDocumentService(repository.NewDocumentRepository(pool), clock), logger)
 	payments := handler.NewPaymentHandler(
 		service.NewPaymentService(repository.NewPaymentRepository(pool), clock), logger)
-	credits := handler.NewCreditHandler(
-		service.NewCreditService(repository.NewCreditRepository(pool), clock), logger)
 	recurring := handler.NewRecurringHandler(
 		service.NewRecurringService(repository.NewRecurringRepository(pool)), logger)
 	jobs := handler.NewJobHandler(
@@ -63,8 +59,6 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		service.NewTotalSalesService(repository.NewTotalSalesRepository(pool), clock), logger)
 	paymentsCollected := handler.NewPaymentsCollectedHandler(
 		service.NewPaymentsCollectedService(repository.NewPaymentsCollectedRepository(pool), clock), logger)
-	salesTax := handler.NewSalesTaxHandler(
-		service.NewSalesTaxService(repository.NewSalesTaxRepository(pool), clock), logger)
 	accountsAging := handler.NewAccountsAgingHandler(
 		service.NewAccountsAgingService(repository.NewAccountsAgingRepository(pool), clock), logger)
 	noActiveJobs := handler.NewNoActiveJobsHandler(
@@ -74,26 +68,11 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 	salesBreakdown := handler.NewSalesBreakdownHandler(
 		service.NewSalesBreakdownService(repository.NewSalesBreakdownRepository(pool), clock), logger)
 
-	materialUse := handler.NewMaterialUseHandler(
-		service.NewMaterialUseService(repository.NewMaterialUseRepository(pool), clock), logger)
-
-	systemEmails := handler.NewSystemEmailHandler(
-		service.NewSystemEmailService(repository.NewSystemEmailRepository(pool), clock), logger)
-
-	inboundLeads := handler.NewInboundLeadHandler(
-		service.NewInboundLeadService(repository.NewInboundLeadRepository(pool), clock), logger)
-
-	onlineBookings := handler.NewOnlineBookingHandler(
-		service.NewOnlineBookingService(repository.NewOnlineBookingRepository(pool), clock), logger)
-
-	deviceTracking := handler.NewDeviceTrackingHandler(
-		service.NewDeviceTrackingService(repository.NewDeviceTrackingRepository(pool), clock), logger)
-
 	engine := handler.NewRouter(handler.Deps{
 		Logger:     logger,
 		Pinger:     pool,
 		Middleware: middleware.Default(logger, cfg.CORSAllowedOrigins),
-		Reports:    append([]handler.RouteRegistrar{invoices, estimates, documents, payments, credits, recurring, jobs, customers, totalSales, paymentsCollected, salesTax, accountsAging, noActiveJobs, serviceLookup, salesBreakdown, materialUse, systemEmails, inboundLeads, onlineBookings, deviceTracking}, opts.Reports...),
+		Reports:    append([]handler.RouteRegistrar{invoices, estimates, payments, recurring, jobs, customers, totalSales, paymentsCollected, accountsAging, noActiveJobs, serviceLookup, salesBreakdown}, opts.Reports...),
 	})
 	// An empty list means "trust no proxy header", so clients cannot forge client_ip via X-Forwarded-For.
 	if err := engine.SetTrustedProxies(cfg.TrustedProxies); err != nil {

@@ -21,7 +21,7 @@ func paymentCollectedValueKind(key model.PaymentCollectedSortKey) valueKind {
 	switch key {
 	case model.PaymentCollectedSortDate:
 		return kindDate
-	case model.PaymentCollectedSortAmount, model.PaymentCollectedSortWithoutTax:
+	case model.PaymentCollectedSortAmount:
 		return kindMoney
 	default:
 		return kindText

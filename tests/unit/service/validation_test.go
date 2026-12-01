@@ -37,21 +37,17 @@ func TestListRejectsInvalidInputPerField(t *testing.T) {
 		{"to not a date", service.ListInvoicesParams{To: "soon"}, "to", "YYYY-MM-DD"},
 		{"to before from", service.ListInvoicesParams{From: "2026-10-10", To: "2026-10-09"}, "to", "must not be before from"},
 
-		{"lifecycle unknown", service.ListInvoicesParams{Lifecycle: "everything"}, "lifecycle", "active, archived, deleted"},
+		{"lifecycle unknown", service.ListInvoicesParams{Lifecycle: "everything"}, "lifecycle", "active, deleted"},
 
 		{"status unknown", service.ListInvoicesParams{Status: []string{"paid", "overdue"}}, "status", "draft, sent, paid, void"},
 		{"status too many", service.ListInvoicesParams{Status: manyStatuses}, "status", "at most 10 values"},
-		{"signature status unknown", service.ListInvoicesParams{SignatureStatus: []string{"maybe"}}, "signature_status", "draft, pending, signed, declined"},
 
 		{"service id not a number", service.ListInvoicesParams{ServiceIDs: []string{"abc"}}, "service_id", "positive whole numbers"},
 		{"service id zero", service.ListInvoicesParams{ServiceIDs: []string{"0"}}, "service_id", "positive whole numbers"},
-		{"tag id negative", service.ListInvoicesParams{TagIDs: []string{"-1"}}, "tag_id", "positive whole numbers"},
-		{"tag id decimal", service.ListInvoicesParams{TagIDs: []string{"1.5"}}, "tag_id", "positive whole numbers"},
-		{"payment term id exponent", service.ListInvoicesParams{PaymentTermIDs: []string{"1e3"}}, "payment_term_id", "positive whole numbers"},
-		{"payment term id hex", service.ListInvoicesParams{PaymentTermIDs: []string{"0x10"}}, "payment_term_id", "positive whole numbers"},
+		{"service id decimal", service.ListInvoicesParams{ServiceIDs: []string{"1.5"}}, "service_id", "positive whole numbers"},
 		{"id overflows int64", service.ListInvoicesParams{ServiceIDs: []string{"99999999999999999999"}}, "service_id", "positive whole numbers"},
 		{"one bad id among good", service.ListInvoicesParams{ServiceIDs: []string{"1", "2", "x"}}, "service_id", "positive whole numbers"},
-		{"too many ids", service.ListInvoicesParams{TagIDs: manyIDs}, "tag_id", "at most 100 values"},
+		{"too many ids", service.ListInvoicesParams{ServiceIDs: manyIDs}, "service_id", "at most 100 values"},
 
 		{"search with NUL", service.ListInvoicesParams{Search: "abc\x00def"}, "q", "NUL"},
 		{"search invalid UTF-8", service.ListInvoicesParams{Search: "abc\xff"}, "q", "UTF-8"},
@@ -131,9 +127,9 @@ func TestListAcceptsBoundaryValues(t *testing.T) {
 			}},
 		{"leap day", service.ListInvoicesParams{From: "2028-02-29", To: "2028-02-29"},
 			func(t *testing.T, q model.InvoiceQuery) { require.Equal(t, date(2028, 2, 29), q.Filter.DateFrom) }},
-		{"exactly 100 ids", service.ListInvoicesParams{TagIDs: repeat("7", service.MaxIDsPerFilter)},
+		{"exactly 100 ids", service.ListInvoicesParams{ServiceIDs: repeat("7", service.MaxIDsPerFilter)},
 			func(t *testing.T, q model.InvoiceQuery) {
-				require.Equal(t, []int64{7}, q.Filter.TagIDs, "duplicates collapse")
+				require.Equal(t, []int64{7}, q.Filter.ServiceTypeIDs, "duplicates collapse")
 			}},
 		{"exactly 10 status values", service.ListInvoicesParams{Status: repeat("paid", service.MaxEnumValues)},
 			func(t *testing.T, q model.InvoiceQuery) {
@@ -163,31 +159,25 @@ func repeat(s string, n int) []string {
 
 func TestListNormalizesInput(t *testing.T) {
 	q, res := run(t, service.ListInvoicesParams{
-		From:            " 2026-10-05 ",
-		To:              "2026-10-20",
-		Lifecycle:       " Archived ",
-		Status:          []string{" PAID ", "sent", "paid", "", "  "},
-		SignatureStatus: []string{"Signed"},
-		ServiceIDs:      []string{"3", " 1", "3", ""},
-		TagIDs:          []string{"2"},
-		PaymentTermIDs:  []string{"7"},
-		Search:          "  Saliba  ",
-		Sort:            " Total ",
-		Order:           "DESC",
-		Limit:           " 25 ",
+		From:       " 2026-10-05 ",
+		To:         "2026-10-20",
+		Lifecycle:  " Deleted ",
+		Status:     []string{" PAID ", "sent", "paid", "", "  "},
+		ServiceIDs: []string{"3", " 1", "3", ""},
+		Search:     "  Saliba  ",
+		Sort:       " Total ",
+		Order:      "DESC",
+		Limit:      " 25 ",
 	}, nil)
 
 	require.Equal(t, model.InvoiceQuery{
 		Filter: model.InvoiceFilter{
-			DateFrom:        date(2026, 10, 5),
-			DateTo:          date(2026, 10, 20),
-			Lifecycle:       model.LifecycleArchived,
-			Statuses:        []model.InvoiceStatus{model.InvoicePaid, model.InvoiceSent},
-			SignatureStatus: []model.SignatureStatus{model.SignatureSigned},
-			ServiceTypeIDs:  []int64{3, 1},
-			TagIDs:          []int64{2},
-			PaymentTermIDs:  []int64{7},
-			Search:          "Saliba",
+			DateFrom:       date(2026, 10, 5),
+			DateTo:         date(2026, 10, 20),
+			Lifecycle:      model.LifecycleDeleted,
+			Statuses:       []model.InvoiceStatus{model.InvoicePaid, model.InvoiceSent},
+			ServiceTypeIDs: []int64{3, 1},
+			Search:         "Saliba",
 		},
 		Sort:  model.InvoiceSort{Key: model.SortTotal, Desc: true},
 		Limit: 25,
@@ -327,12 +317,6 @@ func TestListAcceptsEveryKnownValue(t *testing.T) {
 		t.Run("status "+string(s), func(t *testing.T) {
 			q, _ := run(t, service.ListInvoicesParams{Status: []string{string(s)}}, nil)
 			require.Equal(t, []model.InvoiceStatus{s}, q.Filter.Statuses)
-		})
-	}
-	for _, s := range model.SignatureStatuses {
-		t.Run("signature "+string(s), func(t *testing.T) {
-			q, _ := run(t, service.ListInvoicesParams{SignatureStatus: []string{string(s)}}, nil)
-			require.Equal(t, []model.SignatureStatus{s}, q.Filter.SignatureStatus)
 		})
 	}
 }

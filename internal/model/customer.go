@@ -13,14 +13,13 @@ const (
 	CustomerSortEmail         CustomerSortKey = "email"
 	CustomerSortPhone         CustomerSortKey = "phone"
 	CustomerSortAddress       CustomerSortKey = "address"
-	CustomerSortSource        CustomerSortKey = "source"
 	CustomerSortCreatedAt     CustomerSortKey = "created_at"
 )
 
 // CustomerSortKeys lists every valid CustomerSortKey.
 var CustomerSortKeys = []CustomerSortKey{
 	CustomerSortCustomer, CustomerSortAccountNumber, CustomerSortEmail, CustomerSortPhone, CustomerSortAddress,
-	CustomerSortSource, CustomerSortCreatedAt,
+	CustomerSortCreatedAt,
 }
 
 // CustomerSort is a sort key and direction. Ties are always broken by customer id in the same direction.
@@ -36,7 +35,6 @@ type CustomerFilter struct {
 	// them from calendar days in the business time zone.
 	// A zero value leaves that side open.
 	CreatedFrom, CreatedBefore time.Time
-	LeadSourceIDs              []int64
 	// Search matches, case-insensitively and as a substring, the customer name, account number, email and the
 	// phone shown in the report. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -63,14 +61,9 @@ type CustomerRow struct {
 	Name          string
 	AccountNumber string
 	// Email and Phone are nil when none is recorded. Phone is the customer's first one.
-	Email *string
-	Phone *string
-	// SourceID and Source describe where the customer came from; both are nil when no lead source is recorded.
-	SourceID  *int64
-	Source    *string
+	Email     *string
+	Phone     *string
 	CreatedAt time.Time
-	// TopNote is the customer's top note, empty when there is none.
-	TopNote string
 	// Address is the customer's first service location (lowest id), nil when the customer has none.
 	Address *LookupAddress
 	// FirstJob is the customer's earliest created job that is not deleted, whatever its status; nil when there is none.

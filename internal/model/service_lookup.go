@@ -2,20 +2,18 @@ package model
 
 import "time"
 
-// ServiceLookupTab says which jobs Service Lookup shows. Active jobs are neither deleted nor in the work pool; the
-// work pool holds the jobs not yet placed on the schedule (deleted ones excluded); deleted jobs are the deleted ones,
-// whether or not they were in the pool.
+// ServiceLookupTab says which jobs Service Lookup shows. Active jobs are the ones not deleted; deleted jobs are
+// the deleted ones.
 type ServiceLookupTab string
 
 // Service Lookup tabs.
 const (
-	ServiceLookupActive   ServiceLookupTab = "active"
-	ServiceLookupWorkPool ServiceLookupTab = "work_pool"
-	ServiceLookupDeleted  ServiceLookupTab = "deleted"
+	ServiceLookupActive  ServiceLookupTab = "active"
+	ServiceLookupDeleted ServiceLookupTab = "deleted"
 )
 
 // ServiceLookupTabs lists every valid ServiceLookupTab.
-var ServiceLookupTabs = []ServiceLookupTab{ServiceLookupActive, ServiceLookupWorkPool, ServiceLookupDeleted}
+var ServiceLookupTabs = []ServiceLookupTab{ServiceLookupActive, ServiceLookupDeleted}
 
 // ServiceLookupSortKey names a column Service Lookup can be sorted by. It is a closed set: the repository maps each
 // key to a fixed SQL expression, so no caller-supplied text ever reaches the SQL.
@@ -31,16 +29,14 @@ const (
 	ServiceLookupSortZip          ServiceLookupSortKey = "zip"
 	ServiceLookupSortCounty       ServiceLookupSortKey = "county"
 	ServiceLookupSortInvoiceValue ServiceLookupSortKey = "invoice_value"
-	ServiceLookupSortWithoutTax   ServiceLookupSortKey = "without_tax"
 	ServiceLookupSortStatus       ServiceLookupSortKey = "status"
-	ServiceLookupSortAssignedTo   ServiceLookupSortKey = "assigned_to"
 )
 
 // ServiceLookupSortKeys lists every valid ServiceLookupSortKey.
 var ServiceLookupSortKeys = []ServiceLookupSortKey{
 	ServiceLookupSortCustomer, ServiceLookupSortServiceType, ServiceLookupSortScheduledAt, ServiceLookupSortAddress,
 	ServiceLookupSortCity, ServiceLookupSortZip, ServiceLookupSortCounty, ServiceLookupSortInvoiceValue,
-	ServiceLookupSortWithoutTax, ServiceLookupSortStatus, ServiceLookupSortAssignedTo,
+	ServiceLookupSortStatus,
 }
 
 // ServiceLookupSort is a sort key and direction. Ties are always broken by job id in the same direction.
@@ -59,15 +55,8 @@ type ServiceLookupFilter struct {
 	// IncludeUnscheduled lets a job without a schedule match the range above. It is set when the range was not sent
 	// but defaulted to the current month, so the Active and Deleted tabs do not hide jobs nobody has scheduled yet.
 	IncludeUnscheduled bool
-	// PoolScheduledFrom and PoolScheduledBefore are the range of the Work Pool, which is the range the caller sent
-	// or open: the defaulted month never applies to it, because pooled jobs are mostly not scheduled yet. They decide
-	// the Work Pool count of the summary on the other tabs too.
-	PoolScheduledFrom, PoolScheduledBefore time.Time
-	Statuses                               []JobStatus
-	ServiceTypeIDs                         []int64
-	AssignedToIDs                          []int64
-	// TagIDs keeps the jobs that have any of these tags.
-	TagIDs []int64
+	Statuses           []JobStatus
+	ServiceTypeIDs     []int64
 	// Search matches, case-insensitively and as a substring, the customer name, account number, phone, service type
 	// and the address and city. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -93,12 +82,6 @@ type LookupAddress struct {
 	Line1, Line2, City, State, Zip, County string
 }
 
-// JobTag is a tag on a job.
-type JobTag struct {
-	ID   int64
-	Name string
-}
-
 // ServiceLookupRow is one job of Service Lookup.
 type ServiceLookupRow struct {
 	ID            int64
@@ -111,28 +94,20 @@ type ServiceLookupRow struct {
 	ScheduledAt  *time.Time
 	Address      LookupAddress
 	InvoiceValue Money
-	// WithoutTax is the invoice value less the job's tax.
-	WithoutTax Money
-	Status     JobStatus
-	// AssignedToID and AssignedTo are nil for an unassigned job.
-	AssignedToID *int64
-	AssignedTo   *string
-	// Tags are ordered by name.
-	Tags []JobTag
+	Status       JobStatus
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
 }
 
 // ServiceLookupTabCounts is the number of jobs each tab would show under the same filters.
 type ServiceLookupTabCounts struct {
-	Active, WorkPool, Deleted int64
+	Active, Deleted int64
 }
 
 // ServiceLookupSummary totals the whole filtered set of the selected tab, not just one page, and counts the other tabs.
 type ServiceLookupSummary struct {
 	Count        int64
 	InvoiceValue Money
-	WithoutTax   Money
 	Tabs         ServiceLookupTabCounts
 }
 
