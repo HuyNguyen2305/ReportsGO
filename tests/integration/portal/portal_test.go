@@ -46,7 +46,7 @@ func execFile(t *testing.T, pool *pgxpool.Pool, path string) {
 
 // world is one database holding ReportsGO's seeded tables in public, the portal's tables with a few rows in
 // schema portal, and the views in reports_live.
-type world struct{ reports *pgxpool.Pool }
+type world struct{ reports, portal *pgxpool.Pool }
 
 func newWorld(t *testing.T) world {
 	t.Helper()
@@ -101,7 +101,7 @@ VALUES (3, 1, 'Weekly Service', 2, 1500), (3, 2, 'Travel Fee', 1, 1500);`)
 	require.NoError(t, err)
 
 	execFile(t, public, filepath.Join(root, "db", "portal", "reports_live.sql"))
-	return world{reports: poolFor(t, dbURL, "reports_live,public")}
+	return world{reports: poolFor(t, dbURL, "reports_live,public"), portal: portal}
 }
 
 func day(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
@@ -249,5 +249,170 @@ func TestLeadsAndOnlineBookingsAreDerivedFromBookings(t *testing.T) {
 		online, err := repository.NewOnlineBookingRepository(w.reports).LeadSources(ctx)
 		require.NoError(t, err)
 		assert.Empty(t, online)
+	})
+}
+
+// moreCustomers adds two more leads (no booking) and two customers with one booking each, so the restored reports
+// have enough rows to sort, filter and page over a real database. The earlier test data has Jane (two jobs) and
+// Lena (a lead).
+func (w world) moreCustomers(t *testing.T) {
+	t.Helper()
+	_, err := w.portal.Exec(context.Background(), `
+UPDATE customers SET created_at = '2026-10-10 12:00Z' WHERE name = 'Lena Lead';
+INSERT INTO customers (name, email, phone, created_at) VALUES
+  ('Aaron Lead', 'aaron@example.com', '555-0201', '2026-10-05 12:00Z'),
+  ('Zed Lead', 'zed@example.com', NULL, '2026-10-20 12:00Z'),
+  ('Ben Booked', 'ben@example.com', '555-0301', '2026-10-01 12:00Z'),
+  ('Cara Booked', 'cara@example.com', NULL, '2026-10-01 12:00Z');
+INSERT INTO locations (customer_id, street, city, state, postal_code)
+  SELECT id, '2 Side St', 'Dallas', 'TX', '75001' FROM customers WHERE name = 'Ben Booked'
+  UNION ALL SELECT id, '3 Hill Rd', 'Houston', 'TX', '77001' FROM customers WHERE name = 'Cara Booked';
+INSERT INTO billing_documents (parent_type, number, customer_id, location_id, title, status, document_date, total_cents)
+  SELECT 'estimate', 5100 + l.id, l.customer_id, l.id, 'Weekly Service', 'open', '2026-10-14', 4500 FROM locations l
+  WHERE l.customer_id IN (SELECT id FROM customers WHERE name IN ('Ben Booked', 'Cara Booked'));
+INSERT INTO bookings (customer_id, location_id, service_id, estimate_id, starts_at, ends_at)
+  SELECT d.customer_id, d.location_id, 1, d.id,
+         CASE c.name WHEN 'Ben Booked' THEN '2026-10-14 15:00Z'::timestamptz ELSE '2026-10-16 15:00Z'::timestamptz END,
+         CASE c.name WHEN 'Ben Booked' THEN '2026-10-14 15:30Z'::timestamptz ELSE '2026-10-16 15:30Z'::timestamptz END
+  FROM billing_documents d JOIN customers c ON c.id = d.customer_id WHERE c.name IN ('Ben Booked', 'Cara Booked');
+INSERT INTO work_orders (booking_id, customer_id, service_id, status)
+  SELECT b.id, b.customer_id, 1, 'scheduled' FROM bookings b
+  WHERE b.customer_id IN (SELECT id FROM customers WHERE name IN ('Ben Booked', 'Cara Booked'));`)
+	require.NoError(t, err)
+}
+
+func TestInboundLeadsFilterSortAndPage(t *testing.T) {
+	w := newWorld(t)
+	w.moreCustomers(t)
+	ctx := context.Background()
+	repo := repository.NewInboundLeadRepository(w.reports)
+	list := func(f model.InboundLeadFilter, key model.InboundLeadSortKey, desc bool, limit int, after *model.InboundLeadCursor) []model.InboundLeadRow {
+		t.Helper()
+		rows, err := repo.List(ctx, model.InboundLeadQuery{Filter: f, NameFormat: model.NameFull,
+			Sort: model.InboundLeadSort{Key: key, Desc: desc}, Limit: limit, After: after})
+		require.NoError(t, err)
+		return rows
+	}
+	names := func(rows []model.InboundLeadRow) []string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.CustomerName)
+		}
+		return out
+	}
+	all := model.InboundLeadFilter{}
+
+	assert.Equal(t, []string{"Aaron Lead", "Lena Lead", "Zed Lead"}, names(list(all, model.InboundLeadSortCustomer, false, 10, nil)))
+	assert.Equal(t, []string{"Aaron Lead", "Lena Lead", "Zed Lead"}, names(list(all, model.InboundLeadSortDateAdded, false, 10, nil)))
+	assert.Equal(t, []string{"Zed Lead", "Lena Lead", "Aaron Lead"}, names(list(all, model.InboundLeadSortDateAdded, true, 10, nil)))
+
+	t.Run("every sort key runs, and descending is the exact reverse of ascending", func(t *testing.T) {
+		for _, key := range model.InboundLeadSortKeys {
+			asc := names(list(all, key, false, 10, nil))
+			desc := names(list(all, key, true, 10, nil))
+			require.Len(t, asc, 3, key)
+			for i := range asc {
+				assert.Equal(t, asc[i], desc[len(desc)-1-i], key)
+			}
+		}
+	})
+
+	t.Run("search, date range and source filters", func(t *testing.T) {
+		assert.Equal(t, []string{"Zed Lead"}, names(list(model.InboundLeadFilter{Search: "ZED"}, model.InboundLeadSortCustomer, false, 10, nil)))
+		assert.Empty(t, list(model.InboundLeadFilter{Search: "%"}, model.InboundLeadSortCustomer, false, 10, nil), "LIKE wildcards are literal")
+		assert.Equal(t, []string{"Aaron Lead"}, names(list(model.InboundLeadFilter{Search: "555-0201"}, model.InboundLeadSortCustomer, false, 10, nil)))
+		assert.Equal(t, []string{"Lena Lead"}, names(list(model.InboundLeadFilter{CreatedFrom: day(2026, 10, 8), CreatedBefore: day(2026, 10, 15)},
+			model.InboundLeadSortCustomer, false, 10, nil)))
+		assert.Len(t, list(model.InboundLeadFilter{NoSource: true}, model.InboundLeadSortCustomer, false, 10, nil), 3, "no lead has a source")
+		assert.Empty(t, list(model.InboundLeadFilter{LeadSourceIDs: []int64{1}}, model.InboundLeadSortCustomer, false, 10, nil))
+	})
+
+	t.Run("a customer who booked is no longer a lead", func(t *testing.T) {
+		assert.NotContains(t, names(list(all, model.InboundLeadSortCustomer, false, 10, nil)), "Ben Booked")
+	})
+
+	t.Run("pages walk every row once", func(t *testing.T) {
+		var got []string
+		var after *model.InboundLeadCursor
+		for range 5 {
+			rows := list(all, model.InboundLeadSortCustomer, false, 2, after)
+			if len(rows) > 2 {
+				last := rows[1]
+				after = &model.InboundLeadCursor{SortValue: last.SortValue, ID: last.ID}
+				rows = rows[:2]
+			} else {
+				after = nil
+			}
+			got = append(got, names(rows)...)
+			if after == nil {
+				break
+			}
+		}
+		assert.Equal(t, []string{"Aaron Lead", "Lena Lead", "Zed Lead"}, got)
+	})
+}
+
+func TestOnlineBookingsFilterSortAndPage(t *testing.T) {
+	w := newWorld(t)
+	w.moreCustomers(t)
+	ctx := context.Background()
+	repo := repository.NewOnlineBookingRepository(w.reports)
+	list := func(f model.OnlineBookingFilter, key model.OnlineBookingSortKey, desc bool, limit int, after *model.OnlineBookingCursor) []model.OnlineBookingRow {
+		t.Helper()
+		rows, err := repo.List(ctx, model.OnlineBookingQuery{Filter: f, NameFormat: model.NameFull,
+			Sort: model.OnlineBookingSort{Key: key, Desc: desc}, Limit: limit, After: after})
+		require.NoError(t, err)
+		return rows
+	}
+	labels := func(rows []model.OnlineBookingRow) []string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.CustomerName+":"+string(r.Status))
+		}
+		return out
+	}
+	all := model.OnlineBookingFilter{}
+
+	assert.Equal(t, []string{"Jane Doe:completed", "Ben Booked:unconfirmed", "Cara Booked:unconfirmed", "Jane Doe:cancelled"},
+		labels(list(all, model.OnlineBookingSortScheduledAt, false, 10, nil)), "by appointment; Lena, a lead, has no job")
+
+	t.Run("every sort key runs, and descending is the exact reverse of ascending", func(t *testing.T) {
+		for _, key := range model.OnlineBookingSortKeys {
+			asc := list(all, key, false, 10, nil)
+			desc := list(all, key, true, 10, nil)
+			require.Len(t, asc, 4, key)
+			for i := range asc {
+				assert.Equal(t, asc[i].ID, desc[len(desc)-1-i].ID, key)
+			}
+		}
+	})
+
+	t.Run("search, appointment range and source filters", func(t *testing.T) {
+		assert.Equal(t, []string{"Ben Booked:unconfirmed"}, labels(list(model.OnlineBookingFilter{Search: "dallas"}, model.OnlineBookingSortScheduledAt, false, 10, nil)))
+		assert.Equal(t, []string{"Cara Booked:unconfirmed"}, labels(list(model.OnlineBookingFilter{Search: "CARA@"}, model.OnlineBookingSortScheduledAt, false, 10, nil)))
+		assert.Empty(t, list(model.OnlineBookingFilter{Search: "_"}, model.OnlineBookingSortScheduledAt, false, 10, nil), "LIKE wildcards are literal")
+		assert.Equal(t, []string{"Ben Booked:unconfirmed", "Cara Booked:unconfirmed"},
+			labels(list(model.OnlineBookingFilter{ScheduledFrom: day(2026, 10, 13), ScheduledBefore: day(2026, 10, 17)}, model.OnlineBookingSortScheduledAt, false, 10, nil)))
+		assert.Len(t, list(model.OnlineBookingFilter{NoSource: true}, model.OnlineBookingSortScheduledAt, false, 10, nil), 4)
+		assert.Empty(t, list(model.OnlineBookingFilter{LeadSourceIDs: []int64{1}}, model.OnlineBookingSortScheduledAt, false, 10, nil))
+	})
+
+	t.Run("pages walk every row once", func(t *testing.T) {
+		var got []string
+		var after *model.OnlineBookingCursor
+		for range 6 {
+			rows := list(all, model.OnlineBookingSortScheduledAt, false, 1, after)
+			if len(rows) > 1 {
+				after = &model.OnlineBookingCursor{SortValue: rows[0].SortValue, ID: rows[0].ID}
+				rows = rows[:1]
+			} else {
+				after = nil
+			}
+			got = append(got, labels(rows)...)
+			if after == nil {
+				break
+			}
+		}
+		assert.Equal(t, []string{"Jane Doe:completed", "Ben Booked:unconfirmed", "Cara Booked:unconfirmed", "Jane Doe:cancelled"}, got)
 	})
 }
