@@ -8,9 +8,21 @@
 
 CREATE SCHEMA IF NOT EXISTS reports_live;
 
+-- The portal keeps one name, no notes and no lead source, and every booking is made online. A customer who has not
+-- booked yet is a lead; booking makes them active.
+-- shortcut: lead is derived on every read (one NOT EXISTS per customer); store a status in the portal if that gets slow.
 CREATE OR REPLACE VIEW reports_live.customers AS
-SELECT c.id, c.account_number::text AS account_number, c.name AS display_name, c.email, c.created_at
+SELECT c.id, c.account_number::text AS account_number, c.name AS display_name, c.email, c.created_at,
+       ''::text AS first_name, ''::text AS last_name, ''::text AS top_note, NULL::bigint AS lead_source_id,
+       true AS booked_online,
+       (CASE WHEN EXISTS (SELECT 1 FROM portal.bookings b WHERE b.customer_id = c.id) THEN 'active' ELSE 'lead' END)
+           ::public.customer_status AS status
 FROM portal.customers c;
+
+-- The portal records no lead source, so the Source filter has no choices.
+CREATE OR REPLACE VIEW reports_live.lead_sources AS
+SELECT NULL::bigint AS id, NULL::text AS name
+WHERE false;
 
 CREATE OR REPLACE VIEW reports_live.customer_phones AS
 SELECT c.id, c.id AS customer_id, c.phone AS number

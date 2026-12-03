@@ -17,6 +17,7 @@ const (
 	listServiceTypesSQL = `SELECT id, name FROM service_types ORDER BY name, id`
 	listItemsSQL        = `SELECT id, name FROM items ORDER BY name, id`
 	listClientsSQL      = `SELECT id, display_name FROM customers ORDER BY display_name, id`
+	listLeadSourcesSQL  = `SELECT id, name FROM lead_sources ORDER BY name, id`
 )
 
 // lookup runs one of the queries above and returns its rows as T, whose fields follow the select list in order.

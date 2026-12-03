@@ -23,6 +23,8 @@ packages:
       NoActiveJobsRepository:
       ServiceLookupRepository:
       SalesBreakdownRepository:
+      InboundLeadRepository:
+      OnlineBookingRepository:
   reportsgo/internal/handler:
     interfaces:
       Pinger:
@@ -38,6 +40,8 @@ packages:
       NoActiveJobsService:
       ServiceLookupService:
       SalesBreakdownService:
+      InboundLeadService:
+      OnlineBookingService:
   github.com/jackc/pgx/v5:
     interfaces:
       Tx:

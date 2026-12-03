@@ -1,0 +1,12 @@
+DROP INDEX customers_booked_online_idx;
+DROP INDEX customers_status_idx;
+DROP INDEX customers_lead_source_id_idx;
+ALTER TABLE customers
+    DROP COLUMN first_name,
+    DROP COLUMN last_name,
+    DROP COLUMN top_note,
+    DROP COLUMN lead_source_id,
+    DROP COLUMN booked_online,
+    DROP COLUMN status;
+DROP TABLE lead_sources;
+DROP TYPE customer_status;
