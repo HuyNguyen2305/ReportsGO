@@ -30,12 +30,15 @@ for a portal-backed deployment, not a mixed one.
 | `customers`, `customer_phones`, `service_locations`, `service_types` | `customers`, `locations`, `services` | `name` is the display name; the portal's one phone is the only phone |
 | `billing_documents` | `billing_documents` | cents become dollars; `number` is the document number; `open` and `partially_paid` show as `sent`; an invoice's job is the work order of the estimate it came from |
 | `payments` | `payments` | method and card brand/last 4 as the portal stored them (older payments are `other`); the date is the payment's day in `America/Chicago` |
+| `customers` also carries | `bookings` | `first_name`, `last_name`, `top_note` are empty (the portal keeps one name and no notes, so every name format shows the full name); `booked_online` is always true (every portal booking is made online); `status` is `lead` until the customer has a booking, then `active`; `lead_source_id` is empty |
+| `lead_sources` | none | always empty: the portal records no lead source, so the Source filters of Online Bookings and Inbound Leads have no choices and every row's source is `none` |
 | `jobs` | `work_orders` + `bookings` | one job per work order; cancelled booking = `cancelled`, `completed` = `completed`, `in_progress` = `confirmed`, `scheduled` = `unconfirmed`; value = the estimate total |
 | `recurring_invoices` | `booking_series` + `services` | the repeat rule is the service template's (`daily/weekly/monthly/yearly` become day/week/month/year, every `repeat_every`, weekday of the first job for weekly, `ends_after` as the occurrence count); status `ended` once `ended_at` is set, else `active`; action `create_only`; total value = the template's lines; no next invoice |
 | `items`, `invoice_items` | `billing_document_items` | an item is a distinct line name (ids numbered by name on each read); an invoice line is `quantity x unit price`; estimate lines are left out |
 
 ## Limits
 - Payments made before migration 000017 show as `other`.
+- **Inbound Leads** lists customers who registered but have not booked; one who cancelled every booking is still active. **Online Bookings** lists every portal job, the cancelled ones included. Status is read live, not stored.
 - **Void invoices** pass through as `void`; ReportsGO's own void rules apply unchanged.
 - The payment timezone is a literal in `reports_live.sql`; change it if the portal's `BUSINESS_TZ` is not `America/Chicago`.
 - `tests/integration/portal` builds both schemas from `../ClientPortalGO/migrations` and skips when that folder is absent.

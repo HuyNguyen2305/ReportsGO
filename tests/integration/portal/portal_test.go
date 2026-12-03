@@ -76,7 +76,7 @@ func newWorld(t *testing.T) world {
 	// Jane's October 12 estimate became invoice 85001; a second estimate belongs to a cancelled booking.
 	// The 1000-cent payment is made at 22:30 on October 12 in Chicago, which is already October 13 in UTC.
 	_, err = portal.Exec(ctx, `
-INSERT INTO customers (name, email, phone) VALUES ('Jane Doe', 'jane@example.com', '555-0100');
+INSERT INTO customers (name, email, phone) VALUES ('Jane Doe', 'jane@example.com', '555-0100'), ('Lena Lead', 'lena@example.com', NULL);
 INSERT INTO locations (customer_id, street, city, state, postal_code) VALUES (1, '1 Main St', 'Austin', 'TX', '78701');
 INSERT INTO services (name, duration_minutes, price_cents) VALUES ('Weekly Service', 30, 4500);
 INSERT INTO billing_documents (parent_type, number, customer_id, location_id, title, status, document_date, total_cents, converted_from_id)
@@ -216,4 +216,38 @@ func TestInvoiceItemsComeFromBillingDocumentItems(t *testing.T) {
 	require.NoError(t, rows.Err())
 
 	assert.Equal(t, map[string]string{"Travel Fee": "15.00", "Weekly Service": "30.00"}, got)
+}
+
+func TestLeadsAndOnlineBookingsAreDerivedFromBookings(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+
+	t.Run("a customer who never booked is a lead; booking makes them active", func(t *testing.T) {
+		rows, err := repository.NewInboundLeadRepository(w.reports).List(ctx, model.InboundLeadQuery{
+			NameFormat: model.NameFirst, Sort: model.InboundLeadSort{Key: model.InboundLeadSortCustomer}, Limit: 100})
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		assert.Equal(t, "Lena Lead", rows[0].CustomerName, "the portal keeps one name, so first_name shows the full one")
+		assert.Nil(t, rows[0].Source, "the portal records no lead source")
+	})
+
+	t.Run("every portal job is an online booking, the cancelled one included", func(t *testing.T) {
+		rows, err := repository.NewOnlineBookingRepository(w.reports).List(ctx, model.OnlineBookingQuery{
+			NameFormat: model.NameFull, Sort: model.OnlineBookingSort{Key: model.OnlineBookingSortScheduledAt}, Limit: 100})
+		require.NoError(t, err)
+		var got []string
+		for _, r := range rows {
+			got = append(got, r.CustomerName+":"+string(r.Status))
+		}
+		assert.ElementsMatch(t, []string{"Jane Doe:completed", "Jane Doe:cancelled"}, got)
+	})
+
+	t.Run("the source filters have no choices", func(t *testing.T) {
+		leads, err := repository.NewInboundLeadRepository(w.reports).LeadSources(ctx)
+		require.NoError(t, err)
+		assert.Empty(t, leads)
+		online, err := repository.NewOnlineBookingRepository(w.reports).LeadSources(ctx)
+		require.NoError(t, err)
+		assert.Empty(t, online)
+	})
 }

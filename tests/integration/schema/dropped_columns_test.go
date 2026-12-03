@@ -11,12 +11,12 @@ import (
 	"reportsgo/tests/integration/testdb"
 )
 
-// TestUnusedColumnsAreDropped pins migrations 000022 to 000024: no report reads these columns, so they must stay gone.
+// TestUnusedColumnsAreDropped pins migrations 000022 to 000024 (000025 brought back the lead columns and `lead_sources`): no report reads these columns, so they must stay gone.
 func TestUnusedColumnsAreDropped(t *testing.T) {
 	pool := testdb.MigratedPool(t)
 
 	for table, columns := range map[string][]string{
-		"customers":         {"billing_email", "first_name", "last_name", "top_note", "lead_source_id", "booked_online", "status"},
+		"customers":         {"billing_email"},
 		"customer_phones":   {"kind"},
 		"jobs":              {"assigned_to", "in_work_pool", "tax_amount", "lead_source_id"},
 		"payments":          {"credit_id", "received_by"},
@@ -41,7 +41,7 @@ func TestUnusedTablesAreDropped(t *testing.T) {
 	pool := testdb.MigratedPool(t)
 
 	for _, table := range []string{
-		"users", "lead_sources", "payment_terms", "invoice_tags", "invoice_tag_links", "job_tags", "job_tag_links",
+		"users", "payment_terms", "invoice_tags", "invoice_tag_links", "job_tags", "job_tag_links",
 		"tax_rates", "invoice_tax_lines", "credits", "credit_applications", "customer_payment_methods",
 	} {
 		t.Run(table, func(t *testing.T) {
