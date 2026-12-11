@@ -46,7 +46,10 @@ func execFile(t *testing.T, pool *pgxpool.Pool, path string) {
 
 // world is one database holding ReportsGO's seeded tables in public, the portal's tables with a few rows in
 // schema portal, and the views in reports_live.
-type world struct{ reports, portal *pgxpool.Pool }
+type world struct {
+	reports, portal, rj *pgxpool.Pool // rj is nil unless withRecurringJob ran
+	url                 string
+}
 
 func newWorld(t *testing.T) world {
 	t.Helper()
@@ -101,7 +104,7 @@ VALUES (3, 1, 'Weekly Service', 2, 1500), (3, 2, 'Travel Fee', 1, 1500);`)
 	require.NoError(t, err)
 
 	execFile(t, public, filepath.Join(root, "db", "portal", "reports_live.sql"))
-	return world{reports: poolFor(t, dbURL, "reports_live,public"), portal: portal}
+	return world{reports: poolFor(t, dbURL, "reports_live,public"), portal: portal, url: dbURL}
 }
 
 func day(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
