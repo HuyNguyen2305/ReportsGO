@@ -36,6 +36,17 @@ for a portal-backed deployment, not a mixed one.
 | `recurring_invoices` | `booking_series` + `services` | the repeat rule is the service template's (`daily/weekly/monthly/yearly` become day/week/month/year, every `repeat_every`, weekday of the first job for weekly, `ends_after` as the occurrence count); status `ended` once `ended_at` is set, else `active`; action `create_only`; total value = the template's lines; no next invoice |
 | `items`, `invoice_items` | `billing_document_items` | an item is a distinct line name (ids numbered by name on each read); an invoice line is `quantity x unit price`; estimate lines are left out |
 
+## RecurringJob status (optional)
+The portal mirrors its bookings, series and paid invoices into RecurringJob_Go, where staff complete, cancel and void them. To report that, put the RecurringJob tenant schema in the same database under the name `rj` and run `task portal:views:rj` after `task portal:views` (`db/portal/reports_live_rj.sql`). Without it the views above are unchanged.
+
+| View | RecurringJob data used |
+|---|---|
+| `jobs` | the visit's occurrence: `completed` and `confirmed` as is, `canceled` and `terminate_service` as `cancelled`; a visit with no occurrence yet keeps the portal status |
+| `billing_documents` | the visit's live invoice: `paid` shows paid, `void` and `refunded` show void (ReportsGO has no refunded status) |
+| `recurring_invoices` | the series job's recurrence: unit, interval, occurrence count and end date; ended once its end date has passed |
+
+Rows are matched through `portal.recurringjob_links` (`booking`, or `series` for a series' visits) and the visit's day in `America/Chicago`. A portal row with no link keeps the portal status. The schema name and the timezone are literals in the file. A `rescheduled` occurrence falls back to the portal status.
+
 ## Limits
 - Payments made before migration 000017 show as `other`.
 - **Inbound Leads** lists customers who registered but have not booked; one who cancelled every booking is still active. **Online Bookings** lists every portal job, the cancelled ones included. Status is read live, not stored.

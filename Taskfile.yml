@@ -29,6 +29,11 @@ tasks:
     cmds:
       - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/portal/reports_live.sql
 
+  portal:views:rj:
+    desc: Layer RecurringJob_Go status over the portal views (run portal:views first; needs the RecurringJob schema `rj` in the same database)
+    cmds:
+      - psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/portal/reports_live_rj.sql
+
   db:seed:
     desc: Reload sample data into DATABASE_URL (TRUNCATES data tables; dev only)
     cmds:

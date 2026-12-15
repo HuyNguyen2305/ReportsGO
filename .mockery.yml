@@ -18,6 +18,7 @@ packages:
       JobRepository:
       CustomerRepository:
       TotalSalesRepository:
+      InvoicedByMonthRepository:
       PaymentsCollectedRepository:
       AccountsAgingRepository:
       NoActiveJobsRepository:
