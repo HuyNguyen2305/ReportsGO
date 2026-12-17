@@ -74,7 +74,7 @@ days too.
   "page": { "limit": 50, "has_more": false, "next_cursor": null },
   "summary": {
     "count": 1, "d0_30": "70.00", "d31_60": "0.00", "d61_90": "0.00", "d90_plus": "0.00",
-    "total": "70.00"
+    "total": "70.00", "n0_30": 1, "n31_60": 0, "n61_90": 0, "n90_plus": 0
   },
   "as_of": "2026-10-21"
 }
@@ -82,6 +82,8 @@ days too.
 
 - `billing_email` is the billing email of the row's most recent invoice that has one, or `null`. `phone` is the
   customer's first phone, or `null`.
+- `summary.count` counts customer and location rows. `n0_30`, `n31_60`, `n61_90` and `n90_plus` count the
+  **invoices** with a balance in each bucket, so they add up to the number of invoices behind the rows.
 - `summary` covers the **whole filtered set**, not just the page. It is present on the first page (no `cursor`) and
   `null` on later pages. Rows and
   summary are read in one database snapshot.

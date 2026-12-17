@@ -101,7 +101,7 @@ func TestPageCurrentSeedBalances(t *testing.T) {
 	require.Equal(t, model.Money(9900), second.D0to30)
 
 	require.NotNil(t, page.Summary)
-	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900}, *page.Summary)
+	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900, N0to30: 2}, *page.Summary)
 }
 
 func TestPagePointInTimeReplaysPayments(t *testing.T) {
@@ -119,7 +119,7 @@ func TestPagePointInTimeReplaysPayments(t *testing.T) {
 		require.Equal(t, []string{"AAA1 ccc1", "Bukayo Saka", "William Saliba"}, names(page.Rows))
 		require.Equal(t, model.Money(7000), page.Rows[0].D31to60, "100.00 less 30.00 paid")
 		require.Equal(t, model.Money(0), page.Rows[0].D0to30)
-		require.Equal(t, model.AgingSummary{Count: 3, D31to60: 26400, Total: 26400}, *page.Summary)
+		require.Equal(t, model.AgingSummary{Count: 3, D31to60: 26400, Total: 26400, N31to60: 3}, *page.Summary)
 	})
 }
 
@@ -282,6 +282,9 @@ func TestPageSummaryAlwaysEqualsTheSumOfTheRows(t *testing.T) {
 			s.Total += r.Total
 		}
 		s.Count = int64(len(page.Rows))
+		// Rows carry no invoice counts; each row has at least one invoice.
+		s.N0to30, s.N31to60, s.N61to90, s.N90Plus = page.Summary.N0to30, page.Summary.N31to60, page.Summary.N61to90, page.Summary.N90Plus
+		require.GreaterOrEqual(t, s.N0to30+s.N31to60+s.N61to90+s.N90Plus, s.Count, "%+v", f)
 		require.Equal(t, s, *page.Summary, "%+v", f)
 	}
 }
