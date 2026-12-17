@@ -61,8 +61,8 @@ SELECT s.id, s.customer_id,
        (CASE WHEN s.ended_at IS NOT NULL
                   OR (j.recurrence ->> 'endsOnDate')::date < (now() AT TIME ZONE 'America/Chicago')::date THEN 'ended'
              ELSE 'active' END)::public.recurring_status AS status,
-       (SELECT COALESCE(sum(i.quantity * i.unit_price_cents), 0) / 100.0 FROM portal.service_items i
-         WHERE i.service_id = s.service_id)::numeric(12, 2) AS total_value,
+       (COALESCE(NULLIF((SELECT sum(i.quantity * i.unit_price_cents) FROM portal.service_items i
+                         WHERE i.service_id = s.service_id), 0), v.price_cents)::numeric / 100.0)::numeric(12, 2) AS total_value,
        (s.first_starts_at AT TIME ZONE 'UTC')::date AS started_on,
        (CASE WHEN j.recurrence IS NULL THEN v.ends_on ELSE (j.recurrence ->> 'endsOnDate')::date END) AS ends_on,
        NULL::bigint AS next_invoice_id, NULL::date AS next_invoice_date, s.created_at

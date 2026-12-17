@@ -1,4 +1,4 @@
-# DashboardGO
+# ReportsGO
 
 ## Workflow (mandatory)
 1. Before any task, ask the user clarifying questions and confirm scope. Never start work unprompted.

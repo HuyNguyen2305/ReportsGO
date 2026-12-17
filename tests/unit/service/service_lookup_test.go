@@ -63,6 +63,7 @@ func TestServiceLookupListDefaults(t *testing.T) {
 			ScheduledFrom:      date(2026, 10, 1),
 			ScheduledBefore:    date(2026, 11, 1),
 			IncludeUnscheduled: true,
+			Zone:               "UTC",
 		},
 		Sort:  model.ServiceLookupSort{Key: model.ServiceLookupSortScheduledAt},
 		Limit: service.DefaultPageSize,

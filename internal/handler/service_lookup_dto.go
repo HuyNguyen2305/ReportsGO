@@ -27,6 +27,10 @@ func toServiceLookupListResponse(res *service.ListServiceLookupResult) dto.Servi
 			Count:        s.Count,
 			InvoiceValue: s.InvoiceValue.String(),
 			Tabs:         dto.ServiceLookupTabCountsResponse{Active: s.Tabs.Active, Deleted: s.Tabs.Deleted},
+			Daily:        make([]dto.ServiceLookupDayResponse, len(s.Daily)),
+		}
+		for i, d := range s.Daily {
+			out.Summary.Daily[i] = dto.ServiceLookupDayResponse{Date: d.Day, Status: string(d.Status), Count: d.Count}
 		}
 	}
 	return out

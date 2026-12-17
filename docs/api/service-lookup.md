@@ -60,7 +60,8 @@ Every job is on exactly one tab.
   "page": { "limit": 50, "has_more": true, "next_cursor": "eyJr..." },
   "summary": {
     "count": 120, "invoice_value": "7800.00",
-    "tabs": { "active": 120, "deleted": 3 }
+    "tabs": { "active": 120, "deleted": 3 },
+    "daily": [ { "date": "2026-10-15", "status": "confirmed", "count": 4 } ]
   },
   "range": { "from": "2026-10-01", "to": "2026-10-31" }
 }
@@ -71,6 +72,9 @@ Every job is on exactly one tab.
 - `summary` totals the **whole filtered set of the selected tab**, not just the page. `count` includes cancelled jobs,
   since the list shows them, but `invoice_value` leaves them out: a cancelled job earns nothing. It is present on the first page
   (no `cursor`) and `null` on later pages. Rows and summary are read in one database snapshot.
+- `summary.daily` counts the filtered jobs of the selected tab that have a scheduled day, per day (in the server's
+  `APP_TIMEZONE`) and status, ordered by day then status. A day or status with no jobs is absent, and a job that was
+  never scheduled is not in it. It is `[]` when there are none.
 - `summary.tabs` is how many jobs each tab would show under the **same filters**. The Active and Deleted counts use the
   effective date range, including the defaulted month with the unscheduled jobs. When you send a range it
   applies to both counts.

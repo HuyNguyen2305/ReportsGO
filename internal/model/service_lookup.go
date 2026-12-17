@@ -55,8 +55,10 @@ type ServiceLookupFilter struct {
 	// IncludeUnscheduled lets a job without a schedule match the range above. It is set when the range was not sent
 	// but defaulted to the current month, so the Active and Deleted tabs do not hide jobs nobody has scheduled yet.
 	IncludeUnscheduled bool
-	Statuses           []JobStatus
-	ServiceTypeIDs     []int64
+	// Zone names the time zone that groups the summary's daily counts into days; empty means UTC.
+	Zone           string
+	Statuses       []JobStatus
+	ServiceTypeIDs []int64
 	// Search matches, case-insensitively and as a substring, the customer name, account number, phone, service type
 	// and the address and city. It is plain text: LIKE wildcards in it are matched literally.
 	Search string
@@ -109,6 +111,15 @@ type ServiceLookupSummary struct {
 	Count        int64
 	InvoiceValue Money
 	Tabs         ServiceLookupTabCounts
+	// Daily counts the filtered, scheduled jobs of the selected tab per scheduled day and status.
+	Daily []ServiceLookupDay
+}
+
+// ServiceLookupDay is the number of jobs with Status scheduled on Day (YYYY-MM-DD, in the report's time zone).
+type ServiceLookupDay struct {
+	Day    string
+	Status JobStatus
+	Count  int64
 }
 
 // ServiceLookupPage is one page of the report read from a single database snapshot. Summary is nil unless it was

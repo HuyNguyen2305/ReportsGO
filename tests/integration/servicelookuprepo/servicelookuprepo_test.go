@@ -152,6 +152,18 @@ func TestPageScheduledRangeAndUnscheduledJobs(t *testing.T) {
 		AND scheduled_at >= '2026-10-01 00:00+00' AND scheduled_at < '2026-11-01 00:00+00'`)
 	require.Equal(t, inOctober, october.Summary.Count, "an unscheduled job never matches a range")
 
+	var scheduledDays int64
+	for _, d := range october.Summary.Daily {
+		require.Equal(t, "2026-10", d.Day[:7])
+		scheduledDays += d.Count
+	}
+	require.Equal(t, inOctober, scheduledDays, "the daily counts add up to the jobs in the range")
+	var withDefaultMonth int64
+	for _, d := range e.page(t, tab(model.ServiceLookupActive)).Summary.Daily {
+		withDefaultMonth += d.Count
+	}
+	require.Less(t, withDefaultMonth, all.Summary.Count, "the unscheduled job has no day")
+
 	t.Run("the defaulted month also lists the unscheduled job", func(t *testing.T) {
 		d := tab(model.ServiceLookupActive)
 		d.ScheduledFrom, d.ScheduledBefore, d.IncludeUnscheduled = day(2026, 10, 1), day(2026, 11, 1), true

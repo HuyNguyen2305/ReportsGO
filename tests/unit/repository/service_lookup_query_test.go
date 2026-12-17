@@ -137,6 +137,31 @@ func TestBuildServiceLookupSummaryQuery(t *testing.T) {
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
+func TestBuildServiceLookupDailyQuery(t *testing.T) {
+	f := fullServiceLookupFilter()
+	f.Zone = "America/Chicago"
+
+	stmt, err := repository.BuildServiceLookupDailyQuery(f)
+	require.NoError(t, err)
+
+	require.Contains(t, stmt.SQL, "AT TIME ZONE $6::text", "days are grouped in the report's zone")
+	require.Contains(t, stmt.SQL, "j.status::text = ANY($1::text[])", "the list's filters apply")
+	require.Contains(t, stmt.SQL, "((j.deleted_at IS NULL) AND (j.scheduled_at >= $4::timestamptz AND j.scheduled_at < $5::timestamptz))")
+	require.Contains(t, stmt.SQL, "j.scheduled_at IS NOT NULL", "an unscheduled job has no day")
+	require.Contains(t, stmt.SQL, "GROUP BY 1, 2")
+	require.Equal(t, "America/Chicago", stmt.Args[len(stmt.Args)-1])
+	requirePlaceholdersMatchArgs(t, stmt)
+
+	f.Zone = ""
+	stmt, err = repository.BuildServiceLookupDailyQuery(f)
+	require.NoError(t, err)
+	require.Equal(t, "UTC", stmt.Args[len(stmt.Args)-1], "an empty zone is UTC")
+
+	f.Tab = "nope"
+	_, err = repository.BuildServiceLookupDailyQuery(f)
+	require.Error(t, err)
+}
+
 func TestBuildServiceLookupQueryRejectsInvalidInput(t *testing.T) {
 	tests := []struct {
 		name string

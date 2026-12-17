@@ -144,6 +144,30 @@ func BuildServiceLookupListQuery(q model.ServiceLookupQuery) (Statement, error) 
 	return Statement{SQL: sql, Args: w.args}, nil
 }
 
+// BuildServiceLookupDailyQuery builds the statement that counts the selected tab's filtered, scheduled jobs per
+// scheduled day (in f.Zone) and status.
+func BuildServiceLookupDailyQuery(f model.ServiceLookupFilter) (Statement, error) {
+	selected, err := serviceLookupTabCond(f.Tab)
+	if err != nil {
+		return Statement{}, err
+	}
+
+	var w whereBuilder
+	applyServiceLookupFilter(&w, f)
+	w.add("(" + andRange(selected, serviceLookupRange(&w, f.ScheduledFrom, f.ScheduledBefore, f.IncludeUnscheduled)) + ")")
+	w.add("j.scheduled_at IS NOT NULL")
+	zone := f.Zone
+	if zone == "" {
+		zone = "UTC"
+	}
+
+	sql := `SELECT to_char((j.scheduled_at AT TIME ZONE ` + w.arg(zone) + `::text)::date, 'YYYY-MM-DD'), j.status::text, count(*)` +
+		serviceLookupBaseFrom + w.where() + `
+GROUP BY 1, 2
+ORDER BY 1, 2`
+	return Statement{SQL: sql, Args: w.args}, nil
+}
+
 // BuildServiceLookupSummaryQuery builds the statement that totals the selected tab's filtered set (cancelled jobs are
 // counted but add no money) and counts both tabs under the same filters. The tab is not a condition here: each
 // aggregate picks its own tab with FILTER, so all numbers come from the same rows.
