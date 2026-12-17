@@ -70,6 +70,7 @@ func TestAccountsAgingListResponseJSONContract(t *testing.T) {
 		NextCursor: "opaque-cursor",
 		Summary: &model.AgingSummary{
 			Count: 2, D0to30: 16900, D31to60: 100, D61to90: 200, D90Plus: 300, Total: 17500,
+			N0to30: 3, N31to60: 1, N61to90: 1, N90Plus: 1,
 		},
 		AsOf: time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
@@ -88,7 +89,7 @@ func TestAccountsAgingListResponseJSONContract(t *testing.T) {
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
 		"summary": {"count": 2, "d0_30": "169.00", "d31_60": "1.00", "d61_90": "2.00", "d90_plus": "3.00",
-			"total": "175.00"},
+			"total": "175.00", "n0_30": 3, "n31_60": 1, "n61_90": 1, "n90_plus": 1},
 		"as_of": "2026-10-21"
 	}`, rec.Body.String())
 }

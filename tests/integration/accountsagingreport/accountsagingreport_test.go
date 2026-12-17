@@ -93,7 +93,7 @@ func TestListReturnsTheCurrentReportWithItsSummary(t *testing.T) {
 	require.False(t, out.Page.HasMore)
 	require.Nil(t, out.Page.NextCursor)
 	require.Equal(t, &dto.AgingSummaryResponse{
-		Count: 2, D0to30: "169.00", D31to60: "0.00", D61to90: "0.00", D90Plus: "0.00", Total: "169.00",
+		Count: 2, D0to30: "169.00", D31to60: "0.00", D61to90: "0.00", D90Plus: "0.00", Total: "169.00", N0to30: 2,
 	}, out.Summary)
 
 	row := out.Data[0]

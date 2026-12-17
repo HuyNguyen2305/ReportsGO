@@ -95,6 +95,10 @@ func agingCTEs(w *whereBuilder, f model.AgingFilter) (string, error) {
         COALESCE(SUM(inv.balance) FILTER (WHERE inv.age BETWEEN 61 AND 90), 0)::numeric(14,2) AS d61_90,
         COALESCE(SUM(inv.balance) FILTER (WHERE inv.age >= 91), 0)::numeric(14,2) AS d90_plus,
         SUM(inv.balance)::numeric(14,2) AS total,
+        count(*) FILTER (WHERE inv.age <= 30) AS n0_30,
+        count(*) FILTER (WHERE inv.age BETWEEN 31 AND 60) AS n31_60,
+        count(*) FILTER (WHERE inv.age BETWEEN 61 AND 90) AS n61_90,
+        count(*) FILTER (WHERE inv.age >= 91) AS n90_plus,
         (array_agg(inv.billing_email ORDER BY inv.document_date DESC, inv.id DESC)
             FILTER (WHERE inv.billing_email <> ''))[1] AS email
     FROM inv
@@ -104,7 +108,7 @@ func agingCTEs(w *whereBuilder, f model.AgingFilter) (string, error) {
         CASE WHEN sl.id IS NULL THEN NULL
             ELSE sl.address_line1 || CASE WHEN sl.city <> '' THEN ', ' || sl.city ELSE '' END END AS location,
         a.email, ph.number AS phone,
-        a.d0_30, a.d31_60, a.d61_90, a.d90_plus, a.total
+        a.d0_30, a.d31_60, a.d61_90, a.d90_plus, a.total, a.n0_30, a.n31_60, a.n61_90, a.n90_plus
     FROM a
     JOIN customers c ON c.id = a.customer_id
     LEFT JOIN service_locations sl ON sl.id = a.location_id
@@ -156,7 +160,9 @@ func BuildAccountsAgingSummaryQuery(f model.AgingFilter) (Statement, error) {
 	sql := ctes + `SELECT count(*),
     COALESCE(SUM(r.d0_30) * 100, 0)::bigint, COALESCE(SUM(r.d31_60) * 100, 0)::bigint,
     COALESCE(SUM(r.d61_90) * 100, 0)::bigint, COALESCE(SUM(r.d90_plus) * 100, 0)::bigint,
-    COALESCE(SUM(r.total) * 100, 0)::bigint
+    COALESCE(SUM(r.total) * 100, 0)::bigint,
+    COALESCE(SUM(r.n0_30), 0)::bigint, COALESCE(SUM(r.n31_60), 0)::bigint,
+    COALESCE(SUM(r.n61_90), 0)::bigint, COALESCE(SUM(r.n90_plus), 0)::bigint
 FROM r`
 	return Statement{SQL: sql, Args: w.args}, nil
 }

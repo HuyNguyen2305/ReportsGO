@@ -99,7 +99,8 @@ func summarizeAging(ctx context.Context, conn db.DBTX, f model.AgingFilter) (mod
 		s                      model.AgingSummary
 		d0, d31, d61, d90, tot int64
 	)
-	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &d0, &d31, &d61, &d90, &tot); err != nil {
+	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &d0, &d31, &d61, &d90, &tot,
+		&s.N0to30, &s.N31to60, &s.N61to90, &s.N90Plus); err != nil {
 		return model.AgingSummary{}, fmt.Errorf("query accounts aging summary: %w", err)
 	}
 	s.D0to30, s.D31to60, s.D61to90, s.D90Plus = model.Money(d0), model.Money(d31), model.Money(d61), model.Money(d90)

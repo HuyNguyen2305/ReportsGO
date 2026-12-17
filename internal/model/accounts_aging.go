@@ -87,6 +87,8 @@ type AgingSummary struct {
 	Count                             int64
 	D0to30, D31to60, D61to90, D90Plus Money
 	Total                             Money
+	// N* count the invoices behind each bucket; Count counts customer and location rows.
+	N0to30, N31to60, N61to90, N90Plus int64
 }
 
 // AgingPage is one page of the report read from a single database snapshot. Summary is nil unless it was
