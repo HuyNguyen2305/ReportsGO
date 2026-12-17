@@ -203,6 +203,19 @@ func TestRecurringInvoicesComeFromBookingSeries(t *testing.T) {
 	assert.Equal(t, day(2026, 10, 1), r.StartedOn)
 }
 
+func TestRecurringInvoiceOfATemplateWithoutLinesUsesItsPrice(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	_, err := w.portal.Exec(ctx, `DELETE FROM service_items WHERE service_id = 1`)
+	require.NoError(t, err)
+
+	page, err := repository.NewRecurringRepository(w.reports).Page(ctx, model.RecurringQuery{
+		Sort: model.RecurringSort{Key: model.RecurringSortCustomer}, Limit: 100}, false)
+	require.NoError(t, err)
+	require.Len(t, page.Rows, 1)
+	assert.Equal(t, model.Money(4500), page.Rows[0].TotalValue, "the template's 45.00 price, as it has no lines")
+}
+
 func TestInvoiceItemsComeFromBillingDocumentItems(t *testing.T) {
 	w := newWorld(t)
 

@@ -84,8 +84,9 @@ SELECT s.id, s.customer_id,
        (CASE WHEN v.repeat_unit = 'weekly' THEN extract(dow FROM s.first_starts_at AT TIME ZONE 'UTC') END)::smallint AS weekday,
        v.ends_after AS occurrences, 'create_only'::public.recurring_action AS action,
        (CASE WHEN s.ended_at IS NULL THEN 'active' ELSE 'ended' END)::public.recurring_status AS status,
-       (SELECT COALESCE(sum(i.quantity * i.unit_price_cents), 0) / 100.0 FROM portal.service_items i
-         WHERE i.service_id = s.service_id)::numeric(12, 2) AS total_value,
+       -- the template's lines; a template saved with only a price has no lines, so its price stands in
+       (COALESCE(NULLIF((SELECT sum(i.quantity * i.unit_price_cents) FROM portal.service_items i
+                         WHERE i.service_id = s.service_id), 0), v.price_cents)::numeric / 100.0)::numeric(12, 2) AS total_value,
        (s.first_starts_at AT TIME ZONE 'UTC')::date AS started_on, v.ends_on,
        NULL::bigint AS next_invoice_id, NULL::date AS next_invoice_date, s.created_at
 FROM portal.booking_series s
