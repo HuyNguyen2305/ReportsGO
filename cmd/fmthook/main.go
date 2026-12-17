@@ -34,7 +34,7 @@ func main() {
 func run(stdin io.Reader, stderr io.Writer) int {
 	var in hookInput
 	if err := json.NewDecoder(stdin).Decode(&in); err != nil {
-		fmt.Fprintln(stderr, "fmthook: read hook input:", err)
+		_, _ = fmt.Fprintln(stderr, "fmthook: read hook input:", err)
 		return 1
 	}
 	file := in.ToolInput.FilePath
@@ -48,7 +48,7 @@ func run(stdin io.Reader, stderr io.Writer) int {
 	projectDir, ok := cleanAbs(os.Getenv("CLAUDE_PROJECT_DIR"))
 	if !ok {
 		if projectDir, ok = cleanAbs(in.Cwd); !ok {
-			fmt.Fprintln(stderr, "fmthook: no absolute project directory in CLAUDE_PROJECT_DIR or hook input")
+			_, _ = fmt.Fprintln(stderr, "fmthook: no absolute project directory in CLAUDE_PROJECT_DIR or hook input")
 			return 1
 		}
 	}
@@ -75,17 +75,17 @@ func run(stdin io.Reader, stderr io.Writer) int {
 				problems = append(problems, p)
 			}
 		default:
-			fmt.Fprintf(stderr, "fmthook: could not run %s: %v\n", c.Name, err)
+			_, _ = fmt.Fprintf(stderr, "fmthook: could not run %s: %v\n", c.Name, err)
 			return 1
 		}
 	}
 
 	if ctx.Err() != nil {
-		fmt.Fprintln(stderr, "fmthook: timed out after 90s")
+		_, _ = fmt.Fprintln(stderr, "fmthook: timed out after 90s")
 		return 1
 	}
 	if len(problems) > 0 {
-		fmt.Fprintf(stderr, "Formatting/lint issues after editing %s. Fix them at the source:\n\n%s\n",
+		_, _ = fmt.Fprintf(stderr, "Formatting/lint issues after editing %s. Fix them at the source:\n\n%s\n",
 			file, strings.Join(problems, "\n\n"))
 		return 2
 	}
