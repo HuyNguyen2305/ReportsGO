@@ -82,6 +82,11 @@ func TestListReturnsTheActiveTabWithItsSummary(t *testing.T) {
 	require.Equal(t, dto.DateRangeResponse{From: ptr("2026-10-01"), To: ptr("2026-10-31")}, out.Range)
 	require.Equal(t, int64(35), out.Summary.Count)
 	require.Equal(t, dto.ServiceLookupTabCountsResponse{Active: 35, Deleted: 1}, out.Summary.Tabs)
+	var scheduled int64
+	for _, d := range out.Summary.Daily {
+		scheduled += d.Count
+	}
+	require.Equal(t, int64(34), scheduled, "every October job has a day; the unscheduled job has none")
 
 	row := out.Data[1]
 	require.NotNil(t, row.ScheduledAt)

@@ -110,6 +110,26 @@ func summarizeServiceLookup(ctx context.Context, conn db.DBTX, f model.ServiceLo
 		return model.ServiceLookupSummary{}, fmt.Errorf("query service lookup summary: %w", err)
 	}
 	s.InvoiceValue = model.Money(value)
+
+	daily, err := BuildServiceLookupDailyQuery(f)
+	if err != nil {
+		return model.ServiceLookupSummary{}, err
+	}
+	rows, err := conn.Query(ctx, daily.SQL, daily.Args...)
+	if err != nil {
+		return model.ServiceLookupSummary{}, fmt.Errorf("query service lookup daily counts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d model.ServiceLookupDay
+		if err := rows.Scan(&d.Day, &d.Status, &d.Count); err != nil {
+			return model.ServiceLookupSummary{}, fmt.Errorf("scan service lookup daily count: %w", err)
+		}
+		s.Daily = append(s.Daily, d)
+	}
+	if err := rows.Err(); err != nil {
+		return model.ServiceLookupSummary{}, fmt.Errorf("read service lookup daily counts: %w", err)
+	}
 	return s, nil
 }
 

@@ -69,7 +69,8 @@ func TestServiceLookupListResponseJSONContract(t *testing.T) {
 		Limit: 50, HasMore: true, NextCursor: "opaque-cursor",
 		Summary: &model.ServiceLookupSummary{
 			Count: 120, InvoiceValue: 780000,
-			Tabs: model.ServiceLookupTabCounts{Active: 120, Deleted: 3},
+			Tabs:  model.ServiceLookupTabCounts{Active: 120, Deleted: 3},
+			Daily: []model.ServiceLookupDay{{Day: "2026-10-15", Status: model.JobConfirmed, Count: 4}},
 		},
 		From: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
@@ -90,7 +91,8 @@ func TestServiceLookupListResponseJSONContract(t *testing.T) {
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
 		"summary": {"count": 120, "invoice_value": "7800.00",
-			"tabs": {"active": 120, "deleted": 3}},
+			"tabs": {"active": 120, "deleted": 3},
+			"daily": [{"date": "2026-10-15", "status": "confirmed", "count": 4}]},
 		"range": {"from": "2026-10-01", "to": null}
 	}`, rec.Body.String())
 }

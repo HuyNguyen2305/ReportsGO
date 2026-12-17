@@ -59,6 +59,7 @@ func parseServiceLookupParams(p ListServiceLookupParams, now time.Time) (service
 	// The dates are inclusive calendar days in the clock's time zone; the filter works on instants.
 	filter.ScheduledFrom, filter.ScheduledBefore = createdRange(from, to, now.Location())
 	filter.IncludeUnscheduled = !explicit
+	filter.Zone = now.Location().String()
 
 	filter.Statuses = parseEnums(&v, "status", p.Status, model.JobStatuses)
 	filter.ServiceTypeIDs = v.ids("service_type", p.ServiceType)

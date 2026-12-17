@@ -34,6 +34,15 @@ type ServiceLookupSummaryResponse struct {
 	Count        int64                          `json:"count"`
 	InvoiceValue string                         `json:"invoice_value"`
 	Tabs         ServiceLookupTabCountsResponse `json:"tabs"`
+	// Daily counts the scheduled jobs per scheduled day and status; never null.
+	Daily []ServiceLookupDayResponse `json:"daily"`
+}
+
+// ServiceLookupDayResponse is the number of jobs with Status scheduled on Date (YYYY-MM-DD).
+type ServiceLookupDayResponse struct {
+	Date   string `json:"date"`
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
 }
 
 // ServiceLookupListResponse is one page of Service Lookup.
