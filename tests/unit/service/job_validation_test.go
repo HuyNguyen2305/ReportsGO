@@ -194,6 +194,7 @@ func TestJobListRejectsInvalidInputPerField(t *testing.T) {
 		{"invoice status paid", service.ListJobsParams{Status: []string{"paid"}}, "status", "unconfirmed, confirmed, completed, cancelled"},
 		{"status too many", service.ListJobsParams{Status: manyStatuses}, "status", "at most 10 values"},
 
+		{"booked online not a boolean", service.ListJobsParams{BookedOnline: "yes"}, "booked_online", "must be true or false"},
 		{"service type id not a number", service.ListJobsParams{ServiceTypeIDs: []string{"abc"}}, "service_type_id", "positive whole numbers"},
 		{"service type id zero", service.ListJobsParams{ServiceTypeIDs: []string{"0"}}, "service_type_id", "positive whole numbers"},
 		{"service type id overflows", service.ListJobsParams{ServiceTypeIDs: []string{"99999999999999999999"}}, "service_type_id", "positive whole numbers"},
@@ -236,11 +237,11 @@ func TestJobErrorMessagesListOnlyTheJobChoices(t *testing.T) {
 
 func TestJobListReportsEveryProblemTogether(t *testing.T) {
 	got := rejectsJob(t, service.ListJobsParams{
-		From: "x", To: "y", Status: []string{"paid"}, ServiceTypeIDs: []string{"q"},
+		From: "x", To: "y", Status: []string{"paid"}, ServiceTypeIDs: []string{"q"}, BookedOnline: "maybe",
 		Search: strings.Repeat("a", 101), Sort: "discount", Order: "up", Limit: "0",
 	})
 
-	require.ElementsMatch(t, []string{"from", "to", "status", "service_type_id", "q", "sort", "order", "limit"}, keys(got))
+	require.ElementsMatch(t, []string{"from", "to", "status", "service_type_id", "booked_online", "q", "sort", "order", "limit"}, keys(got))
 }
 
 func TestJobListChecksTheCursorAgainstTheRequestedSort(t *testing.T) {

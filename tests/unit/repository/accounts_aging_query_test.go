@@ -16,6 +16,7 @@ var agingAsOf = time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC)
 func agingFilter() model.AgingFilter {
 	return model.AgingFilter{
 		AsOf:           agingAsOf,
+		TermsDays:      14,
 		MinAgeDays:     60,
 		ServiceTypeIDs: []int64{3, 4},
 		Email:          "@example.com",
@@ -31,15 +32,16 @@ func TestBuildAccountsAgingListQueryInvoiceSetAndBalance(t *testing.T) {
 	stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(agingFilter(), model.AgingSortCustomer, false))
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice' AND i.status IN ('sent', 'paid') AND i.deleted_at IS NULL")
+	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice' AND i.status IN ('sent', 'partial_paid', 'paid') AND i.deleted_at IS NULL")
 	require.Contains(t, stmt.SQL, "i.document_date <= $1::date")
 	require.Contains(t, stmt.SQL, "p.status = 'paid' AND p.deleted_at IS NULL AND p.payment_date <= $1::date")
 	require.Contains(t, stmt.SQL, "i.total - COALESCE(pay.paid, 0) > 0", "only open balances are listed")
-	require.Contains(t, stmt.SQL, "$1::date - i.document_date AS age")
-	require.Contains(t, stmt.SQL, "j.service_type_id = ANY($2::bigint[])")
-	require.Contains(t, stmt.SQL, "i.billing_email ILIKE $3")
+	require.Contains(t, stmt.SQL, "$1::date - (i.document_date + $2::int) AS age")
+	require.Contains(t, stmt.SQL, "j.service_type_id = ANY($3::bigint[])")
+	require.Contains(t, stmt.SQL, "i.billing_email ILIKE $4")
 	require.Equal(t, agingAsOf, stmt.Args[0])
-	require.Equal(t, []int64{3, 4}, stmt.Args[1])
+	require.Equal(t, 14, stmt.Args[1], "the invoice terms")
+	require.Equal(t, []int64{3, 4}, stmt.Args[2])
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
@@ -47,7 +49,8 @@ func TestBuildAccountsAgingListQueryBucketsRows(t *testing.T) {
 	stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(model.AgingFilter{AsOf: agingAsOf}, model.AgingSortCustomer, false))
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age <= 30)")
+	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age <= 0)", "not yet due")
+	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age BETWEEN 1 AND 30)")
 	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age BETWEEN 31 AND 60)")
 	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age BETWEEN 61 AND 90)")
 	require.Contains(t, stmt.SQL, "FILTER (WHERE inv.age >= 91)")
@@ -56,7 +59,7 @@ func TestBuildAccountsAgingListQueryBucketsRows(t *testing.T) {
 	require.NotContains(t, stmt.SQL, "HAVING", "no age filter")
 	require.NotContains(t, stmt.SQL, "ILIKE", "no email or search")
 	require.NotContains(t, stmt.SQL, "ANY(", "no service type filter")
-	require.Len(t, stmt.Args, 2, "the as-of date and the limit")
+	require.Len(t, stmt.Args, 3, "the as-of date, the terms and the limit")
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
@@ -86,10 +89,10 @@ func TestBuildAccountsAgingListQuerySearchAndKeyset(t *testing.T) {
 	stmt, err := repository.BuildAccountsAgingListQuery(q)
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "(c.display_name ILIKE $2 ESCAPE '\\' OR c.account_number ILIKE $2 ESCAPE '\\' OR sl.address_line1 ILIKE $2 ESCAPE '\\' OR sl.city ILIKE $2 ESCAPE '\\')")
-	require.Contains(t, stmt.SQL, "(r.total, r.id) < (($3::text)::numeric, $4::bigint)")
-	require.True(t, strings.HasSuffix(stmt.SQL, "ORDER BY r.total DESC, r.id DESC\nLIMIT $5"), stmt.SQL)
-	require.Equal(t, []any{agingAsOf, "%saka%", "99.00", int64(4294967297), 51}, stmt.Args)
+	require.Contains(t, stmt.SQL, "(c.display_name ILIKE $3 ESCAPE '\\' OR c.account_number ILIKE $3 ESCAPE '\\' OR sl.address_line1 ILIKE $3 ESCAPE '\\' OR sl.city ILIKE $3 ESCAPE '\\')")
+	require.Contains(t, stmt.SQL, "(r.total, r.id) < (($4::text)::numeric, $5::bigint)")
+	require.True(t, strings.HasSuffix(stmt.SQL, "ORDER BY r.total DESC, r.id DESC\nLIMIT $6"), stmt.SQL)
+	require.Equal(t, []any{agingAsOf, 0, "%saka%", "99.00", int64(4294967297), 51}, stmt.Args)
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
@@ -97,7 +100,8 @@ func TestBuildAccountsAgingListQueryEverySortKeyAndDirection(t *testing.T) {
 	wantExpr := map[model.AgingSortKey]string{
 		model.AgingSortCustomer: "left(lower(r.customer), 200)",
 		model.AgingSortTotal:    "r.total",
-		model.AgingSortD0to30:   "r.d0_30",
+		model.AgingSortCurrent:  "r.d_current",
+		model.AgingSortD1to30:   "r.d1_30",
 		model.AgingSortD31to60:  "r.d31_60",
 		model.AgingSortD61to90:  "r.d61_90",
 		model.AgingSortD90Plus:  "r.d90_plus",
@@ -116,7 +120,7 @@ func TestBuildAccountsAgingListQueryEverySortKeyAndDirection(t *testing.T) {
 			t.Run(string(key)+" "+dir, func(t *testing.T) {
 				stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(model.AgingFilter{AsOf: agingAsOf}, key, desc))
 				require.NoError(t, err)
-				require.Contains(t, stmt.SQL, "ORDER BY "+want+" "+dir+", r.id "+dir+"\nLIMIT $2")
+				require.Contains(t, stmt.SQL, "ORDER BY "+want+" "+dir+", r.id "+dir+"\nLIMIT $3")
 			})
 		}
 	}
@@ -181,8 +185,8 @@ func TestBuildAccountsAgingListQueryPaidStatusWinsToday(t *testing.T) {
 	stmt, err := repository.BuildAccountsAgingListQuery(agingQuery(f, model.AgingSortCustomer, false))
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "(i.status <> 'paid' OR $1::date < $2::date)", "a paid invoice has no balance today, but is replayed for an earlier day")
-	require.Equal(t, []any{agingAsOf, agingAsOf, 51}, stmt.Args)
+	require.Contains(t, stmt.SQL, "(i.status <> 'paid' OR $1::date < $3::date)", "a paid invoice has no balance today, but is replayed for an earlier day")
+	require.Equal(t, []any{agingAsOf, 0, agingAsOf, 51}, stmt.Args)
 	requirePlaceholdersMatchArgs(t, stmt)
 
 	t.Run("no rule without today", func(t *testing.T) {

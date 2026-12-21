@@ -7,7 +7,7 @@ Twelve monthly totals of invoices for one year: the billed counterpart of the Re
 [sales-breakdown](sales-breakdown.md), which counts payments collected. It exists for dashboards that chart what was
 invoiced per month.
 
-**What counts.** The same invoices as [Total Sales](total-sales.md): invoices that are **sent or paid** and not
+**What counts.** The same invoices as [Total Sales](total-sales.md): invoices that are **sent, partly paid or paid** and not
 deleted, each at its total, in the month of its **invoice date**. The twelve months add up to the year's Total Sales
 amount.
 

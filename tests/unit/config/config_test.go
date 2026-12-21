@@ -55,6 +55,7 @@ func TestLoadParsesEveryVariable(t *testing.T) {
 		"SHUTDOWN_TIMEOUT":     "1m",
 		"CORS_ALLOWED_ORIGINS": " https://a.example , https://b.example,, ",
 		"LOG_LEVEL":            "debug",
+		"INVOICE_TERMS_DAYS":   "30",
 	}))
 	require.NoError(t, err)
 
@@ -66,6 +67,7 @@ func TestLoadParsesEveryVariable(t *testing.T) {
 	require.Equal(t, time.Minute, cfg.ShutdownTimeout)
 	require.Equal(t, []string{"https://a.example", "https://b.example"}, cfg.CORSAllowedOrigins)
 	require.Equal(t, slog.LevelDebug, cfg.SlogLevel())
+	require.Equal(t, int32(30), cfg.InvoiceTermsDays)
 }
 
 func TestLoadDefaultMinConnsNeverExceedsMaxConns(t *testing.T) {
@@ -162,6 +164,8 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{"min above max", map[string]string{"DATABASE_URL": validURL, "DB_MAX_CONNS": "3", "DB_MIN_CONNS": "4"}, "DB_MIN_CONNS: must not exceed DB_MAX_CONNS"},
 		{"bad statement timeout", map[string]string{"DATABASE_URL": validURL, "DB_STATEMENT_TIMEOUT": "soon"}, "DB_STATEMENT_TIMEOUT: must be a positive duration"},
 		{"zero shutdown timeout", map[string]string{"DATABASE_URL": validURL, "SHUTDOWN_TIMEOUT": "0s"}, "SHUTDOWN_TIMEOUT: must be a positive duration"},
+		{"negative invoice terms", map[string]string{"DATABASE_URL": validURL, "INVOICE_TERMS_DAYS": "-1"}, "INVOICE_TERMS_DAYS: must be a non-negative integer"},
+		{"non-numeric invoice terms", map[string]string{"DATABASE_URL": validURL, "INVOICE_TERMS_DAYS": "net30"}, "INVOICE_TERMS_DAYS: must be a non-negative integer"},
 		{"bad log level", map[string]string{"DATABASE_URL": validURL, "LOG_LEVEL": "trace"}, "LOG_LEVEL: must be one of debug, info, warn, error"},
 	}
 

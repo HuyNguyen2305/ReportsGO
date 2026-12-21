@@ -14,7 +14,8 @@ import (
 var agingSortValue = map[model.AgingSortKey]string{
 	model.AgingSortCustomer: "william saliba",
 	model.AgingSortTotal:    "1234.50",
-	model.AgingSortD0to30:   "0.00",
+	model.AgingSortCurrent:  "0.00",
+	model.AgingSortD1to30:   "0.00",
 	model.AgingSortD31to60:  "20.00",
 	model.AgingSortD61to90:  "7.07",
 	model.AgingSortD90Plus:  "99999.99",

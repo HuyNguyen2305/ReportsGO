@@ -46,7 +46,7 @@ SELECT w.id, w.customer_id, b.location_id, w.service_id AS service_type_id,
              WHEN w.status = 'in_progress' THEN 'confirmed'
              ELSE 'unconfirmed' END)::public.job_status AS status,
        b.starts_at AS scheduled_at, (e.total_cents / 100.0)::numeric(12, 2) AS invoice_value, w.created_at,
-       NULL::timestamptz AS deleted_at
+       NULL::timestamptz AS deleted_at, w.completed_at, (b.source = 'online') AS booked_online
 FROM portal.work_orders w
 JOIN portal.bookings b ON b.id = w.booking_id
 JOIN portal.billing_documents e ON e.id = b.estimate_id;
@@ -55,7 +55,7 @@ JOIN portal.billing_documents e ON e.id = b.estimate_id;
 CREATE OR REPLACE VIEW reports_live.billing_documents AS
 SELECT d.id, d.number::text AS document_number, d.customer_id, w.id AS job_id, c.email AS billing_email,
        d.document_date, (d.total_cents / 100.0)::numeric(12, 2) AS total,
-       (CASE WHEN d.status IN ('open', 'partially_paid') THEN 'sent' ELSE d.status END)::public.billing_status AS status,
+       (CASE d.status WHEN 'open' THEN 'sent' WHEN 'partially_paid' THEN 'partial_paid' ELSE d.status END)::public.billing_status AS status,
        d.created_at, NULL::timestamptz AS deleted_at, d.parent_type::public.document_parent_type AS parent_type
 FROM portal.billing_documents d
 JOIN portal.customers c ON c.id = d.customer_id
@@ -67,7 +67,7 @@ CREATE OR REPLACE VIEW reports_live.payments AS
 SELECT p.id, d.customer_id, p.billing_document_id AS invoice_id,
        p.method::public.payment_method_type AS method_type, p.card_brand, p.card_last4::char(4) AS card_last4,
        (p.amount_cents / 100.0)::numeric(12, 2) AS amount,
-       (p.paid_at AT TIME ZONE 'America/Chicago')::date AS payment_date, 'paid'::public.payment_status AS status,
+       (p.paid_at AT TIME ZONE 'America/Chicago')::date AS payment_date, p.status::public.payment_status AS status,
        p.created_at, NULL::timestamptz AS deleted_at, 'invoice'::public.document_parent_type AS invoice_parent_type
 FROM portal.payments p
 JOIN portal.billing_documents d ON d.id = p.billing_document_id;

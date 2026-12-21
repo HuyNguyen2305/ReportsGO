@@ -75,16 +75,47 @@ type job struct {
 	scheduled string // empty: unscheduled
 	deleted   bool
 	value     float64
+	completed string // empty: no completion time
 }
 
 func (e env) addJob(t *testing.T, j job) int64 {
 	t.Helper()
 	return scalar[int64](t, e, `INSERT INTO jobs (customer_id, location_id, service_type_id, status, scheduled_at,
-			deleted_at, invoice_value)
+			deleted_at, invoice_value, completed_at)
 		SELECT c.id, l.id, (SELECT min(id) FROM service_types), $1::job_status, NULLIF($2, '')::timestamptz,
-		       CASE WHEN $3 THEN now() END, $4
+		       CASE WHEN $3 THEN now() END, $4, NULLIF($5, '')::timestamptz
 		FROM customers c JOIN service_locations l ON l.customer_id = c.id WHERE c.account_number = '5001'
-		RETURNING id`, j.status, j.scheduled, j.deleted, j.value)
+		RETURNING id`, j.status, j.scheduled, j.deleted, j.value, j.completed)
+}
+
+// The completion range is half-open on instants: a job finished at the very start of the range is in, one finished
+// at the instant the range ends is out, and one with no completion time is never in.
+func TestPageFiltersByCompletionTime(t *testing.T) {
+	e := newEnv(t)
+	first := e.addJob(t, job{status: "completed", scheduled: "2026-09-30T10:00:00Z", completed: "2026-10-01T00:00:00Z", value: 10})
+	last := e.addJob(t, job{status: "completed", scheduled: "2026-10-02T10:00:00Z", completed: "2026-10-31T23:59:59Z", value: 20})
+	e.addJob(t, job{status: "completed", scheduled: "2026-10-05T10:00:00Z", completed: "2026-11-01T00:00:00Z", value: 40}) // the first instant after
+	e.addJob(t, job{status: "completed", scheduled: "2026-10-05T10:00:00Z", completed: "2026-09-30T23:59:59Z", value: 80}) // the last instant before
+	e.addJob(t, job{status: "completed", scheduled: "2026-10-05T10:00:00Z", value: 160})                                   // finished before the time was recorded
+	e.addJob(t, job{status: "confirmed", scheduled: "2026-10-05T10:00:00Z", value: 320})
+
+	f := model.ServiceLookupFilter{
+		Tab:             model.ServiceLookupActive,
+		Statuses:        []model.JobStatus{model.JobCompleted},
+		CompletedFrom:   day(2026, time.October, 1),
+		CompletedBefore: day(2026, time.November, 1),
+	}
+	page := e.page(t, f)
+
+	require.ElementsMatch(t, []int64{first, last}, ids(page.Rows), "the scheduled day is not what decides")
+	require.EqualValues(t, 2, page.Summary.Count, "the summary counts the same jobs")
+	require.Equal(t, model.Money(3000), page.Summary.InvoiceValue)
+
+	t.Run("an open end", func(t *testing.T) {
+		f.CompletedBefore = time.Time{}
+		page := e.page(t, f)
+		require.Len(t, page.Rows, 3, "the first two and the one completed in November")
+	})
 }
 
 func TestPageSeedTabsAgreeWithIndependentSQL(t *testing.T) {

@@ -21,13 +21,14 @@ func toAgingListResponse(res *service.ListAgingResult) dto.AgingListResponse {
 	}
 	if s := res.Summary; s != nil {
 		out.Summary = &dto.AgingSummaryResponse{
-			Count:   s.Count,
-			D0to30:  s.D0to30.String(),
-			D31to60: s.D31to60.String(),
-			D61to90: s.D61to90.String(),
-			D90Plus: s.D90Plus.String(),
-			Total:   s.Total.String(),
-			N0to30:  s.N0to30, N31to60: s.N31to60, N61to90: s.N61to90, N90Plus: s.N90Plus,
+			Count:    s.Count,
+			Current:  s.Current.String(),
+			D1to30:   s.D1to30.String(),
+			D31to60:  s.D31to60.String(),
+			D61to90:  s.D61to90.String(),
+			D90Plus:  s.D90Plus.String(),
+			Total:    s.Total.String(),
+			NCurrent: s.NCurrent, N1to30: s.N1to30, N31to60: s.N31to60, N61to90: s.N61to90, N90Plus: s.N90Plus,
 		}
 	}
 	return out
@@ -41,7 +42,8 @@ func toAgingResponse(r model.AgingRow) dto.AgingResponse {
 		Location:     r.Location,
 		BillingEmail: r.BillingEmail,
 		Phone:        r.Phone,
-		D0to30:       r.D0to30.String(),
+		Current:      r.Current.String(),
+		D1to30:       r.D1to30.String(),
 		D31to60:      r.D31to60.String(),
 		D61to90:      r.D61to90.String(),
 		D90Plus:      r.D90Plus.String(),

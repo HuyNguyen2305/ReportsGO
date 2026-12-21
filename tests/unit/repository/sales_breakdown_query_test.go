@@ -39,7 +39,7 @@ func TestBuildSalesBreakdownListQueryForecastFacts(t *testing.T) {
 	require.Contains(t, stmt.SQL, "width_bucket(j.scheduled_at, $1::timestamptz[]) AS month, j.invoice_value AS amount")
 	require.Contains(t, stmt.SQL, "j.deleted_at IS NULL AND j.status <> 'cancelled'")
 	require.Contains(t, stmt.SQL, "j.scheduled_at >= ($1::timestamptz[])[1] AND j.scheduled_at < ($1::timestamptz[])[13]")
-	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice' AND i.job_id IS NULL AND i.status IN ('sent', 'paid')",
+	require.Contains(t, stmt.SQL, "i.parent_type = 'invoice' AND i.job_id IS NULL AND i.status IN ('sent', 'partial_paid', 'paid')",
 		"invoices without a job are forecast too")
 	require.Contains(t, stmt.SQL, "i.document_date >= $2::date AND i.document_date <= $3::date")
 	require.NotContains(t, stmt.SQL, "FROM payments", "the forecast involves no payment")

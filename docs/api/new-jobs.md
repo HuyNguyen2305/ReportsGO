@@ -26,6 +26,7 @@ of the other reports, such as `method` and `document_type_id`.
 | `from`, `to` | `YYYY-MM-DD` | Inclusive range on the day the job was **created**, read in the server's `APP_TIMEZONE` (UTC by default); `from` and `to` are days in that zone, whether sent or defaulted. If **both** are missing the range is the current calendar month (in the server's `APP_TIMEZONE`, UTC by default). If only one is sent, the other end is open. `to` must not be before `from`. | current month |
 | `status` | multi | `unconfirmed`, `confirmed`, `completed`, `cancelled` | all |
 | `service_type_id` | multi | Service type ids (from `/filters`). | all |
+| `booked_online` | `true` or `false` | `true` keeps only the jobs the customer booked online, `false` only the others. Jobs from ClientPortalGO are online unless the booking says it was made by staff. | all |
 | `q` | text | Case-insensitive substring search over customer name, account number, service type name, phone, address line 1 and city. `%`, `_` and `\` are matched literally. At most 100 characters. | none |
 | `sort` | key | `customer`, `account_number`, `service_type`, `phone`, `address`, `invoice_value`, `created_at`, `status` | `created_at` |
 | `order` | `asc` \| `desc` | Sort direction. With neither `sort` nor `order`: newest first (`created_at` descending). With `sort` but no `order`: ascending. A job without a source sorts as an empty name, and a customer without a phone as an empty number: first when ascending. `address` sorts by address line 1. | see left |

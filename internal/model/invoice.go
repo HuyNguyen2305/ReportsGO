@@ -7,14 +7,15 @@ type InvoiceStatus string
 
 // Invoice statuses, matching the invoice_status enum.
 const (
-	InvoiceDraft InvoiceStatus = "draft"
-	InvoiceSent  InvoiceStatus = "sent"
-	InvoicePaid  InvoiceStatus = "paid"
-	InvoiceVoid  InvoiceStatus = "void"
+	InvoiceDraft       InvoiceStatus = "draft"
+	InvoiceSent        InvoiceStatus = "sent"
+	InvoicePartialPaid InvoiceStatus = "partial_paid"
+	InvoicePaid        InvoiceStatus = "paid"
+	InvoiceVoid        InvoiceStatus = "void"
 )
 
 // InvoiceStatuses lists every valid InvoiceStatus.
-var InvoiceStatuses = []InvoiceStatus{InvoiceDraft, InvoiceSent, InvoicePaid, InvoiceVoid}
+var InvoiceStatuses = []InvoiceStatus{InvoiceDraft, InvoiceSent, InvoicePartialPaid, InvoicePaid, InvoiceVoid}
 
 // Lifecycle selects the Active / Deleted tab.
 type Lifecycle string
@@ -102,7 +103,7 @@ type InvoiceRow struct {
 type InvoiceSummary struct {
 	Count int64
 	Total Money
-	// Outstanding is the unpaid balance (total minus payments) of the filtered invoices with status "sent".
+	// Outstanding is the unpaid balance (total minus payments) of the filtered invoices with status "sent" or "partial_paid".
 	Outstanding Money
 }
 

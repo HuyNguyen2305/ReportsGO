@@ -436,6 +436,26 @@ func TestSummary(t *testing.T) {
 		exec(fmt.Sprintf(base, `200, '2026-10-19', 'paid', NULL`)) // overpayment: balance floors at zero
 		require.Equal(t, model.Money(16500), outstanding(), "95.00 + 70.00 + 0.00, never negative")
 	})
+
+	t.Run("a partly paid invoice is outstanding for what is left", func(t *testing.T) {
+		for _, stmt := range []string{
+			`INSERT INTO billing_documents (parent_type, document_number, customer_id, document_date, total, status)
+			 SELECT 'invoice', 'PP1', id, '2026-10-15', 100, 'partial_paid' FROM customers WHERE account_number = '5001'`,
+			`INSERT INTO payments (customer_id, invoice_id, method_type, amount, payment_date, status)
+			 SELECT customer_id, id, 'cash', 40, '2026-10-16', 'paid' FROM billing_documents WHERE document_number = 'PP1'`,
+		} {
+			_, err := e.pool.Exec(ctx, stmt)
+			require.NoError(t, err, stmt)
+		}
+
+		f := octoberActive()
+		f.Statuses = []model.InvoiceStatus{model.InvoicePartialPaid}
+		s, err := pageSummary(ctx, e.repo, f)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, s.Count)
+		require.Equal(t, model.Money(10000), s.Total)
+		require.Equal(t, model.Money(6000), s.Outstanding, "100.00 - 40.00")
+	})
 }
 
 func TestLookups(t *testing.T) {

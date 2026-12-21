@@ -266,3 +266,29 @@ func TestJobListAndSummaryShareTheSameFilterConditions(t *testing.T) {
 	}
 	require.Equal(t, where(list.SQL), where(summary.SQL))
 }
+
+func TestBuildJobListQueryBookedOnlineFilter(t *testing.T) {
+	yes, no := true, false
+	for _, tt := range []struct {
+		name string
+		in   *bool
+		want any
+	}{{"online only", &yes, true}, {"not online only", &no, false}} {
+		t.Run(tt.name, func(t *testing.T) {
+			q := defaultJobQuery()
+			q.Filter.BookedOnline = tt.in
+			stmt, err := repository.BuildJobListQuery(q)
+			require.NoError(t, err)
+			require.Contains(t, stmt.SQL, "j.booked_online = $")
+			require.Contains(t, stmt.Args, tt.want)
+			requirePlaceholdersMatchArgs(t, stmt)
+		})
+	}
+	stmt, err := repository.BuildJobSummaryQuery(model.JobFilter{BookedOnline: &yes})
+	require.NoError(t, err)
+	require.Contains(t, stmt.SQL, "j.booked_online = $", "the totals follow the same filter")
+
+	stmt, err = repository.BuildJobListQuery(defaultJobQuery())
+	require.NoError(t, err)
+	require.NotContains(t, stmt.SQL, "booked_online", "no value, no condition")
+}

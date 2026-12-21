@@ -15,6 +15,7 @@ type ListJobsParams struct {
 
 	Status         []string // status
 	ServiceTypeIDs []string // service_type_id
+	BookedOnline   string   // booked_online: true | false
 
 	Search string // q
 	Sort   string // sort
@@ -41,6 +42,14 @@ func parseJobParams(p ListJobsParams, now time.Time) (jobRequest, error) {
 
 	filter.Statuses = parseEnums(&v, "status", p.Status, model.JobStatuses)
 	filter.ServiceTypeIDs = v.ids("service_type_id", p.ServiceTypeIDs)
+	switch strings.TrimSpace(p.BookedOnline) {
+	case "":
+	case "true", "false":
+		online := strings.TrimSpace(p.BookedOnline) == "true"
+		filter.BookedOnline = &online
+	default:
+		v.add("booked_online", "must be true or false")
+	}
 	filter.Search = v.search(p.Search)
 
 	key, desc := parseSort(&v, p.Sort, p.Order, model.JobSortKeys, model.JobSortCreatedAt)

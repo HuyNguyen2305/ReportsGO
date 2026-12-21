@@ -53,6 +53,8 @@ type JobFilter struct {
 	CreatedFrom, CreatedBefore time.Time
 	Statuses                   []JobStatus
 	ServiceTypeIDs             []int64
+	// BookedOnline keeps only the jobs the customer booked online (true) or only the others (false); nil keeps all.
+	BookedOnline *bool
 	// Search matches, case-insensitively and as a substring, the customer name, account number, service type name,
 	// phone, address line and city. It is plain text: LIKE wildcards in it are matched literally.
 	Search string

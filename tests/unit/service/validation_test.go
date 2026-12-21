@@ -39,7 +39,7 @@ func TestListRejectsInvalidInputPerField(t *testing.T) {
 
 		{"lifecycle unknown", service.ListInvoicesParams{Lifecycle: "everything"}, "lifecycle", "active, deleted"},
 
-		{"status unknown", service.ListInvoicesParams{Status: []string{"paid", "overdue"}}, "status", "draft, sent, paid, void"},
+		{"status unknown", service.ListInvoicesParams{Status: []string{"paid", "overdue"}}, "status", "draft, sent, partial_paid, paid, void"},
 		{"status too many", service.ListInvoicesParams{Status: manyStatuses}, "status", "at most 10 values"},
 
 		{"service id not a number", service.ListInvoicesParams{ServiceIDs: []string{"abc"}}, "service_id", "positive whole numbers"},

@@ -16,7 +16,8 @@ const agingAlias = "r"
 var agingSorts = map[model.AgingSortKey]sortSpec{
 	model.AgingSortCustomer: {expr: `lower(r.customer)`, cast: "text"},
 	model.AgingSortTotal:    {expr: `r.total`, cast: "numeric"},
-	model.AgingSortD0to30:   {expr: `r.d0_30`, cast: "numeric"},
+	model.AgingSortCurrent:  {expr: `r.d_current`, cast: "numeric"},
+	model.AgingSortD1to30:   {expr: `r.d1_30`, cast: "numeric"},
 	model.AgingSortD31to60:  {expr: `r.d31_60`, cast: "numeric"},
 	model.AgingSortD61to90:  {expr: `r.d61_90`, cast: "numeric"},
 	model.AgingSortD90Plus:  {expr: `r.d90_plus`, cast: "numeric"},
@@ -55,9 +56,10 @@ func agingCTEs(w *whereBuilder, f model.AgingFilter) (string, error) {
 	}
 
 	asOf := w.arg(f.AsOf) + "::date"
+	terms := w.arg(f.TermsDays) + "::int"
 
 	// inv
-	w.add("i.parent_type = 'invoice' AND i.status IN ('sent', 'paid') AND i.deleted_at IS NULL")
+	w.add("i.parent_type = 'invoice' AND i.status IN ('sent', 'partial_paid', 'paid') AND i.deleted_at IS NULL")
 	w.add("i.document_date <= " + asOf)
 	// An invoice marked paid is settled today, whatever its payment rows add up to; an earlier day is replayed.
 	if !f.Today.IsZero() {
@@ -80,7 +82,7 @@ func agingCTEs(w *whereBuilder, f model.AgingFilter) (string, error) {
 	return `WITH inv AS (
     SELECT i.id, i.customer_id, j.location_id, i.document_date, i.billing_email,
         i.total - COALESCE(pay.paid, 0) AS balance,
-        ` + asOf + ` - i.document_date AS age
+        ` + asOf + ` - (i.document_date + ` + terms + `) AS age
     FROM billing_documents i
     LEFT JOIN jobs j ON j.id = i.job_id
     LEFT JOIN LATERAL (
@@ -90,12 +92,14 @@ func agingCTEs(w *whereBuilder, f model.AgingFilter) (string, error) {
 ), a AS (
     SELECT inv.customer_id, inv.location_id,
         inv.customer_id * 4294967296 + COALESCE(inv.location_id, 0) AS id,
-        COALESCE(SUM(inv.balance) FILTER (WHERE inv.age <= 30), 0)::numeric(14,2) AS d0_30,
+        COALESCE(SUM(inv.balance) FILTER (WHERE inv.age <= 0), 0)::numeric(14,2) AS d_current,
+        COALESCE(SUM(inv.balance) FILTER (WHERE inv.age BETWEEN 1 AND 30), 0)::numeric(14,2) AS d1_30,
         COALESCE(SUM(inv.balance) FILTER (WHERE inv.age BETWEEN 31 AND 60), 0)::numeric(14,2) AS d31_60,
         COALESCE(SUM(inv.balance) FILTER (WHERE inv.age BETWEEN 61 AND 90), 0)::numeric(14,2) AS d61_90,
         COALESCE(SUM(inv.balance) FILTER (WHERE inv.age >= 91), 0)::numeric(14,2) AS d90_plus,
         SUM(inv.balance)::numeric(14,2) AS total,
-        count(*) FILTER (WHERE inv.age <= 30) AS n0_30,
+        count(*) FILTER (WHERE inv.age <= 0) AS n_current,
+        count(*) FILTER (WHERE inv.age BETWEEN 1 AND 30) AS n1_30,
         count(*) FILTER (WHERE inv.age BETWEEN 31 AND 60) AS n31_60,
         count(*) FILTER (WHERE inv.age BETWEEN 61 AND 90) AS n61_90,
         count(*) FILTER (WHERE inv.age >= 91) AS n90_plus,
@@ -108,7 +112,7 @@ func agingCTEs(w *whereBuilder, f model.AgingFilter) (string, error) {
         CASE WHEN sl.id IS NULL THEN NULL
             ELSE sl.address_line1 || CASE WHEN sl.city <> '' THEN ', ' || sl.city ELSE '' END END AS location,
         a.email, ph.number AS phone,
-        a.d0_30, a.d31_60, a.d61_90, a.d90_plus, a.total, a.n0_30, a.n31_60, a.n61_90, a.n90_plus
+        a.d_current, a.d1_30, a.d31_60, a.d61_90, a.d90_plus, a.total, a.n_current, a.n1_30, a.n31_60, a.n61_90, a.n90_plus
     FROM a
     JOIN customers c ON c.id = a.customer_id
     LEFT JOIN service_locations sl ON sl.id = a.location_id
@@ -141,7 +145,7 @@ func BuildAccountsAgingListQuery(q model.AgingQuery) (Statement, error) {
 
 	sql := ctes + `SELECT r.id, r.customer_id, r.location_id, r.customer, r.location, r.email, r.phone,
 
-    (r.d0_30 * 100)::bigint, (r.d31_60 * 100)::bigint, (r.d61_90 * 100)::bigint, (r.d90_plus * 100)::bigint,
+    (r.d_current * 100)::bigint, (r.d1_30 * 100)::bigint, (r.d31_60 * 100)::bigint, (r.d61_90 * 100)::bigint, (r.d90_plus * 100)::bigint,
     (r.total * 100)::bigint,
     (` + spec.sortText() + `)::text AS sort_value
 FROM r` + w.where() + orderAndLimit(agingAlias, spec, q.Sort.Desc, limit)
@@ -158,10 +162,10 @@ func BuildAccountsAgingSummaryQuery(f model.AgingFilter) (Statement, error) {
 	}
 
 	sql := ctes + `SELECT count(*),
-    COALESCE(SUM(r.d0_30) * 100, 0)::bigint, COALESCE(SUM(r.d31_60) * 100, 0)::bigint,
+    COALESCE(SUM(r.d_current) * 100, 0)::bigint, COALESCE(SUM(r.d1_30) * 100, 0)::bigint, COALESCE(SUM(r.d31_60) * 100, 0)::bigint,
     COALESCE(SUM(r.d61_90) * 100, 0)::bigint, COALESCE(SUM(r.d90_plus) * 100, 0)::bigint,
     COALESCE(SUM(r.total) * 100, 0)::bigint,
-    COALESCE(SUM(r.n0_30), 0)::bigint, COALESCE(SUM(r.n31_60), 0)::bigint,
+    COALESCE(SUM(r.n_current), 0)::bigint, COALESCE(SUM(r.n1_30), 0)::bigint, COALESCE(SUM(r.n31_60), 0)::bigint,
     COALESCE(SUM(r.n61_90), 0)::bigint, COALESCE(SUM(r.n90_plus), 0)::bigint
 FROM r`
 	return Statement{SQL: sql, Args: w.args}, nil

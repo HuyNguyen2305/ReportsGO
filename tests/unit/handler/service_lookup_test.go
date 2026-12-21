@@ -121,6 +121,8 @@ func TestServiceLookupListQueryParsing(t *testing.T) {
 		{"every single-value parameter", "?tab=deleted&from=2026-10-01&to=2026-10-31&q=elm&sort=city&order=desc&limit=25&cursor=abc",
 			service.ListServiceLookupParams{Tab: "deleted", From: "2026-10-01", To: "2026-10-31", Search: "elm",
 				Sort: "city", Order: "desc", Limit: "25", Cursor: "abc"}},
+		{"completion range", "?completed_from=2026-10-01&completed_to=2026-10-31",
+			service.ListServiceLookupParams{CompletedFrom: "2026-10-01", CompletedTo: "2026-10-31"}},
 		{"repeated key", "?status=confirmed&status=completed", service.ListServiceLookupParams{Status: []string{"confirmed", "completed"}}},
 		{"comma separated", "?status=confirmed,completed", service.ListServiceLookupParams{Status: []string{"confirmed", "completed"}}},
 		{"ids repeated and comma separated", "?service_type=1,2&service_type=3",

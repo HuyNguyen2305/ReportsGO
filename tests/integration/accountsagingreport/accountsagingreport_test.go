@@ -93,14 +93,15 @@ func TestListReturnsTheCurrentReportWithItsSummary(t *testing.T) {
 	require.False(t, out.Page.HasMore)
 	require.Nil(t, out.Page.NextCursor)
 	require.Equal(t, &dto.AgingSummaryResponse{
-		Count: 2, D0to30: "169.00", D31to60: "0.00", D61to90: "0.00", D90Plus: "0.00", Total: "169.00", N0to30: 2,
+		Count: 2, Current: "0.00", D1to30: "169.00", D31to60: "0.00", D61to90: "0.00", D90Plus: "0.00", Total: "169.00", N1to30: 2,
 	}, out.Summary)
 
 	row := out.Data[0]
 	require.Equal(t, "AAA1 ccc1", row.Customer)
 	require.NotNil(t, row.LocationID)
 	require.NotNil(t, row.Location)
-	require.Equal(t, "70.00", row.D0to30)
+	require.Equal(t, "70.00", row.D1to30)
+	require.Equal(t, "0.00", row.Current)
 	require.Equal(t, "70.00", row.Total)
 }
 
@@ -139,7 +140,7 @@ func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 		{"future as_of", "?as_of=2026-10-22", "as_of", "must not be in the future"},
 		{"bad as_of", "?as_of=yesterday", "as_of", "must be a date in YYYY-MM-DD format"},
 		{"days", "?days=45", "days", "must be one of: 30, 60, 90"},
-		{"sort", "?sort=name", "sort", "must be one of: customer, total, d0_30, d31_60, d61_90, d90_plus"},
+		{"sort", "?sort=name", "sort", "must be one of: customer, total, d_current, d1_30, d31_60, d61_90, d90_plus"},
 		{"unknown parameter", "?from=2026-10-01", "from", "is not a supported parameter"},
 		{"bad service type", "?service_type=abc", "service_type", "must be positive whole numbers"},
 		{"bad cursor", "?cursor=x", "cursor", "is not a valid cursor"},
@@ -174,7 +175,7 @@ func TestFiltersEndpoint(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &out))
 	require.Equal(t, []int{30, 60, 90}, out.Days)
 	require.NotEmpty(t, out.ServiceTypes)
-	require.Equal(t, []string{"customer", "total", "d0_30", "d31_60", "d61_90", "d90_plus"}, out.SortKeys)
+	require.Equal(t, []string{"customer", "total", "d_current", "d1_30", "d31_60", "d61_90", "d90_plus"}, out.SortKeys)
 	require.Equal(t, dto.SortResponse{Key: "customer", Order: "asc"}, out.DefaultSort)
 	require.Equal(t, dto.PageLimitsResponse{Default: service.DefaultPageSize, Max: service.MaxPageSize}, out.Limits)
 }

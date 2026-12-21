@@ -10,11 +10,11 @@ import (
 const totalSaleAlias = "i"
 
 // totalSaleStatus is the report's derived status: a paid invoice is paid, a sent invoice whose payments cover its
-// total is paid too, one with some payments is partial, and the rest are sent.
+// total is paid too, one with some payments, or marked partial_paid, is partial, and the rest are sent.
 const totalSaleStatus = `CASE
     WHEN i.status = 'paid' THEN 'paid'
     WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'
-    WHEN pay.paid > 0 THEN 'partial'
+    WHEN i.status = 'partial_paid' OR pay.paid > 0 THEN 'partial'
     ELSE 'sent' END`
 
 // totalSaleSorts is the complete list of things the report can be sorted by. SQL text for ORDER BY and the
@@ -45,7 +45,7 @@ func applyTotalSaleFilter(w *whereBuilder, f model.TotalSaleFilter) error {
 		parent:   parentInvoice,
 		dateFrom: f.DateFrom,
 		dateTo:   f.DateTo,
-		statuses: []string{string(model.InvoiceSent), string(model.InvoicePaid)},
+		statuses: []string{string(model.InvoiceSent), string(model.InvoicePartialPaid), string(model.InvoicePaid)},
 	})
 	if err != nil {
 		return err

@@ -133,6 +133,7 @@ func TestJobListQueryParsing(t *testing.T) {
 		want  service.ListJobsParams
 	}{
 		{"no query", "", service.ListJobsParams{}},
+		{"booked online", "?booked_online=true", service.ListJobsParams{BookedOnline: "true"}},
 		{"every single-value parameter", "?from=2026-10-01&to=2026-10-31&q=saliba&sort=address&order=desc&limit=25&cursor=abc",
 			service.ListJobsParams{From: "2026-10-01", To: "2026-10-31", Search: "saliba", Sort: "address", Order: "desc", Limit: "25", Cursor: "abc"}},
 		{"repeated key", "?status=confirmed&status=completed", service.ListJobsParams{Status: []string{"confirmed", "completed"}}},

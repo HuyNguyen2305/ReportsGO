@@ -84,8 +84,8 @@ func BuildInvoiceListQuery(q model.InvoiceQuery) (Statement, error) {
 
 // BuildInvoiceSummaryQuery builds the statement that totals the whole filtered set.
 // Outstanding is the unpaid balance (total minus paid payments, never below zero) of "sent"
-// invoices. The subquery sits inside a CASE branch, so
-// it runs only for "sent" invoices; a join would sum the payments of every invoice in scope just to ignore most
+// and "partial_paid" invoices. The subquery sits inside a CASE branch, so
+// it runs only for those invoices; a join would sum the payments of every invoice in scope just to ignore most
 // of the results.
 func BuildInvoiceSummaryQuery(f model.InvoiceFilter) (Statement, error) {
 	var w whereBuilder
@@ -95,7 +95,7 @@ func BuildInvoiceSummaryQuery(f model.InvoiceFilter) (Statement, error) {
 
 	sql := `SELECT count(*),
     COALESCE(SUM(i.total * 100), 0)::bigint,
-    COALESCE(SUM(CASE WHEN i.status = 'sent' THEN GREATEST(i.total - COALESCE((
+    COALESCE(SUM(CASE WHEN i.status IN ('sent', 'partial_paid') THEN GREATEST(i.total - COALESCE((
         SELECT SUM(p.amount)
         FROM payments p
         WHERE p.invoice_id = i.id AND p.deleted_at IS NULL AND p.status = 'paid'), 0), 0) * 100 END), 0)::bigint` +

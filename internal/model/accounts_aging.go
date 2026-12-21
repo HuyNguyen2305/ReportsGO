@@ -10,7 +10,8 @@ type AgingSortKey string
 const (
 	AgingSortCustomer AgingSortKey = "customer"
 	AgingSortTotal    AgingSortKey = "total"
-	AgingSortD0to30   AgingSortKey = "d0_30"
+	AgingSortCurrent  AgingSortKey = "d_current"
+	AgingSortD1to30   AgingSortKey = "d1_30"
 	AgingSortD31to60  AgingSortKey = "d31_60"
 	AgingSortD61to90  AgingSortKey = "d61_90"
 	AgingSortD90Plus  AgingSortKey = "d90_plus"
@@ -18,7 +19,7 @@ const (
 
 // AgingSortKeys lists every valid AgingSortKey.
 var AgingSortKeys = []AgingSortKey{
-	AgingSortCustomer, AgingSortTotal, AgingSortD0to30, AgingSortD31to60, AgingSortD61to90, AgingSortD90Plus,
+	AgingSortCustomer, AgingSortTotal, AgingSortCurrent, AgingSortD1to30, AgingSortD31to60, AgingSortD61to90, AgingSortD90Plus,
 }
 
 // AgingMinAgeDays lists the values of the Days filter: keep only rows with a balance older than that many days.
@@ -39,6 +40,8 @@ type AgingFilter struct {
 	// balance, whatever its payments say; for an earlier AsOf the balance is replayed from the payment and credit
 	// dates. The zero value turns the status rule off.
 	Today time.Time
+	// TermsDays is how many days after its date an invoice falls due. Age is counted from that due date.
+	TermsDays int
 	// MinAgeDays keeps only rows with an unpaid balance older than this many days (30, 60 or 90); 0 keeps all.
 	MinAgeDays int
 	// ServiceTypeIDs keeps only invoices whose job is of one of these types. Empty means all.
@@ -76,7 +79,9 @@ type AgingRow struct {
 	BillingEmail *string
 	Phone        *string
 
-	D0to30, D31to60, D61to90, D90Plus Money
+	// Current is not yet due; the other buckets are days past due.
+	Current                           Money
+	D1to30, D31to60, D61to90, D90Plus Money
 	Total                             Money
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
@@ -85,10 +90,11 @@ type AgingRow struct {
 // AgingSummary totals the whole filtered set, not just one page.
 type AgingSummary struct {
 	Count                             int64
-	D0to30, D31to60, D61to90, D90Plus Money
+	Current                           Money
+	D1to30, D31to60, D61to90, D90Plus Money
 	Total                             Money
 	// N* count the invoices behind each bucket; Count counts customer and location rows.
-	N0to30, N31to60, N61to90, N90Plus int64
+	NCurrent, N1to30, N31to60, N61to90, N90Plus int64
 }
 
 // AgingPage is one page of the report read from a single database snapshot. Summary is nil unless it was

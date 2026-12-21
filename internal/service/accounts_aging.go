@@ -18,8 +18,9 @@ type AccountsAgingRepository interface {
 
 // AccountsAgingService implements the Accounts Aging report.
 type AccountsAgingService struct {
-	repo AccountsAgingRepository
-	now  Clock
+	repo      AccountsAgingRepository
+	now       Clock
+	termsDays int
 }
 
 // NewAccountsAgingService returns a service over repo. A nil clock reads the current time in UTC.
@@ -28,6 +29,12 @@ func NewAccountsAgingService(repo AccountsAgingRepository, clock Clock) *Account
 		clock = utcNow
 	}
 	return &AccountsAgingService{repo: repo, now: clock}
+}
+
+// WithTermsDays sets how many days after its date an invoice falls due (0 means due on receipt) and returns s.
+func (s *AccountsAgingService) WithTermsDays(days int) *AccountsAgingService {
+	s.termsDays = days
+	return s
 }
 
 // ListAgingResult is one page of the report.
@@ -50,6 +57,7 @@ func (s *AccountsAgingService) List(ctx context.Context, p ListAgingParams) (*Li
 		return nil, err
 	}
 	q := req.query
+	q.Filter.TermsDays = s.termsDays
 
 	// The summary is wanted on the first page only; later pages keep the one the client already has.
 	page, err := s.repo.Page(ctx, q, q.After == nil)

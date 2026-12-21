@@ -27,7 +27,7 @@ func (r *InvoicedByMonthRepository) Months(ctx context.Context, year int) ([12]m
 		parent:   parentInvoice,
 		dateFrom: time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC),
 		dateTo:   time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC),
-		statuses: []string{string(model.InvoiceSent), string(model.InvoicePaid)},
+		statuses: []string{string(model.InvoiceSent), string(model.InvoicePartialPaid), string(model.InvoicePaid)},
 	})
 	var out [12]model.Money
 	if err != nil {

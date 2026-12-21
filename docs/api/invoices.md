@@ -19,7 +19,7 @@ Anything not listed here is rejected (see [Strictness](#strictness)).
 |---|---|---|---|
 | `from`, `to` | `YYYY-MM-DD` | Inclusive invoice date range. If **both** are missing the range is the current calendar month (in the server's `APP_TIMEZONE`, UTC by default). If only one is sent, the other end is open. `to` must not be before `from`. | current month |
 | `lifecycle` | `active` \| `deleted` | The Active / Deleted tab. | `active` |
-| `status` | multi | `draft`, `sent`, `paid`, `void` | all |
+| `status` | multi | `draft`, `sent`, `partial_paid`, `paid`, `void` | all |
 | `service_id` | multi | Service type ids (from `/filters`). Matches the service of the invoice's job. | all |
 | `q` | text | Case-insensitive substring search over invoice number, account number, customer name and billing email. `%`, `_` and `\` are matched literally. At most 100 characters. | none |
 | `sort` | key | `account_number`, `invoice_number`, `customer`, `job`, `billing_email`, `date`, `total`, `status` | `date` |
@@ -64,7 +64,7 @@ Number columns are identifiers, not quantities: `account_number` and `invoice_nu
   `total` includes every invoice in the filtered set, void and draft invoices too; add
   `status=sent,paid` (or another `status` filter) to leave them out.
   `outstanding` is the unpaid balance (`total` minus paid, not deleted payments, never below zero) of the filtered
-  invoices whose status is `sent`, as in [Total Sales](total-sales.md) and [Accounts Aging](accounts-aging.md).
+  invoices whose status is `sent` or `partial_paid`, as in [Total Sales](total-sales.md) and [Accounts Aging](accounts-aging.md).
 - `range` is the date range actually applied, so a client can show the defaulted month. An open end is `null`.
 - `page.next_cursor` is `null` and `has_more` is `false` on the last page.
 
@@ -103,7 +103,7 @@ HTTP/1.1 422 Unprocessable Entity
     "message": "request contains invalid values",
     "request_id": "demo-123",
     "details": [
-      { "field": "status", "message": "must be one of: draft, sent, paid, void" },
+      { "field": "status", "message": "must be one of: draft, sent, partial_paid, paid, void" },
       { "field": "sort", "message": "must be one of: account_number, invoice_number, customer, job, billing_email, date, total, status" },
       { "field": "limit", "message": "must be a whole number between 1 and 200" }
     ]
@@ -124,7 +124,7 @@ Everything needed to build the filter controls. Use the returned ids for `servic
 ```json
 {
   "service_types": [ { "id": 1, "name": "Bi-Monthly Service" } ],
-  "statuses": ["draft", "sent", "paid", "void"],
+  "statuses": ["draft", "sent", "partial_paid", "paid", "void"],
   "lifecycles": ["active", "deleted"],
   "sort_keys": ["account_number", "invoice_number", "customer", "job", "billing_email", "date", "total", "status"],
   "default_sort": { "key": "date", "order": "desc" },

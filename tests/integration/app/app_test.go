@@ -298,7 +298,7 @@ func TestServerServesTheInvoiceReportRoutes(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode, "body: %s", body)
 	var filters dto.InvoiceFiltersResponse
 	require.NoError(t, json.Unmarshal(body, &filters))
-	require.Equal(t, []string{"draft", "sent", "paid", "void"}, filters.Statuses)
+	require.Equal(t, []string{"draft", "sent", "partial_paid", "paid", "void"}, filters.Statuses)
 
 	resp, body = get(t, s.base+"/api/v1/reports/invoices?limit=0", nil)
 	require.Equal(t, http.StatusUnprocessableEntity, resp.StatusCode)

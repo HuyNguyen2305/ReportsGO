@@ -52,6 +52,9 @@ type ServiceLookupFilter struct {
 	// them from calendar days in the business time zone. A zero value leaves that side open; a job without a
 	// schedule never matches a bounded side.
 	ScheduledFrom, ScheduledBefore time.Time
+	// CompletedFrom is the first instant included and CompletedBefore the first instant excluded, on the time the
+	// job was completed. A zero value leaves that side open; a job with no completion time never matches a bounded side.
+	CompletedFrom, CompletedBefore time.Time
 	// IncludeUnscheduled lets a job without a schedule match the range above. It is set when the range was not sent
 	// but defaulted to the current month, so the Active and Deleted tabs do not hide jobs nobody has scheduled yet.
 	IncludeUnscheduled bool

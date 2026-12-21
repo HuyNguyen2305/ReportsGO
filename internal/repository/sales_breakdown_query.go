@@ -117,7 +117,7 @@ func salesBreakdownFacts(w *whereBuilder, f model.SalesBreakdownFilter) (string,
     UNION ALL
     SELECT 2, i.id, i.customer_id, NULL::bigint, i.id, extract(month FROM i.document_date)::int, i.total
     FROM billing_documents i
-    WHERE i.parent_type = 'invoice' AND i.job_id IS NULL AND i.status IN ('sent', 'paid')
+    WHERE i.parent_type = 'invoice' AND i.job_id IS NULL AND i.status IN ('sent', 'partial_paid', 'paid')
       AND i.deleted_at IS NULL
       AND i.document_date >= ` + from + ` AND i.document_date <= ` + to, nil
 

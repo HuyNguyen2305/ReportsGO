@@ -93,15 +93,15 @@ func TestPageCurrentSeedBalances(t *testing.T) {
 	// 85032 (100.00, part paid 30.00 on 10-21; the credit applications come on 10-22 and 10-25) and 85033 (99.00).
 	require.Equal(t, []string{"AAA1 ccc1", "Bukayo Saka"}, names(page.Rows))
 	first, second := page.Rows[0], page.Rows[1]
-	require.Equal(t, model.Money(7000), first.D0to30)
+	require.Equal(t, model.Money(7000), first.D1to30)
 	require.Equal(t, model.Money(7000), first.Total)
 	require.NotNil(t, first.LocationID)
 	require.NotNil(t, first.Location)
 	require.Contains(t, *first.Location, "Miami")
-	require.Equal(t, model.Money(9900), second.D0to30)
+	require.Equal(t, model.Money(9900), second.D1to30)
 
 	require.NotNil(t, page.Summary)
-	require.Equal(t, model.AgingSummary{Count: 2, D0to30: 16900, Total: 16900, N0to30: 2}, *page.Summary)
+	require.Equal(t, model.AgingSummary{Count: 2, D1to30: 16900, Total: 16900, N1to30: 2}, *page.Summary)
 }
 
 func TestPagePointInTimeReplaysPayments(t *testing.T) {
@@ -118,7 +118,7 @@ func TestPagePointInTimeReplaysPayments(t *testing.T) {
 
 		require.Equal(t, []string{"AAA1 ccc1", "Bukayo Saka", "William Saliba"}, names(page.Rows))
 		require.Equal(t, model.Money(7000), page.Rows[0].D31to60, "100.00 less 30.00 paid")
-		require.Equal(t, model.Money(0), page.Rows[0].D0to30)
+		require.Equal(t, model.Money(0), page.Rows[0].D1to30)
 		require.Equal(t, model.AgingSummary{Count: 3, D31to60: 26400, Total: 26400, N31to60: 3}, *page.Summary)
 	})
 }
@@ -147,12 +147,50 @@ func TestPageBucketEdgesAndExcludedInvoices(t *testing.T) {
 	require.NotZero(t, row.ID, "customer 5001 has open invoices")
 	require.Nil(t, row.LocationID, "invoices without a job fall under the customer alone")
 	require.Nil(t, row.Location)
-	require.Equal(t, model.Money(1000), row.D0to30, "30 days old")
+	require.Equal(t, model.Money(1000), row.D1to30, "30 days old")
 	require.Equal(t, model.Money(2000+3000), row.D31to60, "31 and 60 days old")
 	require.Equal(t, model.Money(4000+5000), row.D61to90, "61 and 90 days old")
 	require.Equal(t, model.Money(6000), row.D90Plus, "91 days old")
 	require.Equal(t, model.Money(21000), row.Total)
-	require.Equal(t, row.D0to30+row.D31to60+row.D61to90+row.D90Plus, row.Total)
+	require.Equal(t, row.Current+row.D1to30+row.D31to60+row.D61to90+row.D90Plus, row.Total)
+}
+
+// Age counts from the due date: the invoice date plus the terms. An invoice due today or later is current.
+func TestPageAgesFromTheDueDate(t *testing.T) {
+	e := newEnv(t)
+	// invoice age in days on oct21, and the amount that tells them apart
+	for i, age := range []int{0, 1, 30, 31, 60, 61} {
+		e.addInvoice(t, fmt.Sprintf("9%d", i), "5001", oct21.AddDate(0, 0, -age), float64(i+1), "sent", false)
+	}
+	row := func(termsDays int) model.AgingRow {
+		page := e.page(t, model.AgingFilter{AsOf: oct21, TermsDays: termsDays, Search: "5001"})
+		require.Len(t, page.Rows, 1)
+		require.Equal(t, page.Rows[0].Current, page.Summary.Current, "the summary totals the same rows")
+		return page.Rows[0]
+	}
+
+	t.Run("due on receipt", func(t *testing.T) {
+		r := row(0)
+		require.Equal(t, model.Money(100), r.Current, "dated today: 0 days past due")
+		require.Equal(t, model.Money(200+300), r.D1to30, "1 and 30 days")
+		require.Equal(t, model.Money(400+500), r.D31to60, "31 and 60 days")
+		require.Equal(t, model.Money(600), r.D61to90, "61 days")
+	})
+
+	t.Run("net 30", func(t *testing.T) {
+		r := row(30)
+		require.Equal(t, model.Money(100+200+300), r.Current, "0, 1 and 30 days old: not yet due or due today")
+		require.Equal(t, model.Money(400+500), r.D1to30, "31 and 60 days old: 1 and 30 days past due")
+		require.Equal(t, model.Money(600), r.D31to60, "61 days old: 31 days past due")
+		require.Equal(t, r.Current+r.D1to30+r.D31to60+r.D61to90+r.D90Plus, r.Total)
+	})
+
+	t.Run("the days filter counts days past due", func(t *testing.T) {
+		page := e.page(t, model.AgingFilter{AsOf: oct21, TermsDays: 30, Search: "5001", MinAgeDays: 30})
+		require.Equal(t, []string{"William Saliba"}, names(page.Rows), "the 61-day-old invoice is 31 days past due")
+		page = e.page(t, model.AgingFilter{AsOf: oct21, TermsDays: 60, Search: "5001", MinAgeDays: 30})
+		require.Empty(t, page.Rows, "with net 60 nothing is more than 30 days past due")
+	})
 }
 
 func TestPageDaysFilterKeepsRowsWithOlderBalances(t *testing.T) {
@@ -275,7 +313,7 @@ func TestPageSummaryAlwaysEqualsTheSumOfTheRows(t *testing.T) {
 
 		var s model.AgingSummary
 		for _, r := range page.Rows {
-			s.D0to30 += r.D0to30
+			s.D1to30 += r.D1to30
 			s.D31to60 += r.D31to60
 			s.D61to90 += r.D61to90
 			s.D90Plus += r.D90Plus
@@ -283,8 +321,8 @@ func TestPageSummaryAlwaysEqualsTheSumOfTheRows(t *testing.T) {
 		}
 		s.Count = int64(len(page.Rows))
 		// Rows carry no invoice counts; each row has at least one invoice.
-		s.N0to30, s.N31to60, s.N61to90, s.N90Plus = page.Summary.N0to30, page.Summary.N31to60, page.Summary.N61to90, page.Summary.N90Plus
-		require.GreaterOrEqual(t, s.N0to30+s.N31to60+s.N61to90+s.N90Plus, s.Count, "%+v", f)
+		s.N1to30, s.N31to60, s.N61to90, s.N90Plus = page.Summary.N1to30, page.Summary.N31to60, page.Summary.N61to90, page.Summary.N90Plus
+		require.GreaterOrEqual(t, s.N1to30+s.N31to60+s.N61to90+s.N90Plus, s.Count, "%+v", f)
 		require.Equal(t, s, *page.Summary, "%+v", f)
 	}
 }

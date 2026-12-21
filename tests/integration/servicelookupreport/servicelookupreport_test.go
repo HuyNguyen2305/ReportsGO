@@ -117,6 +117,18 @@ func TestListPagingAndFilters(t *testing.T) {
 
 }
 
+// The seed records no completion times, so a completion range matches nothing, whatever the scheduled day.
+func TestListFiltersByCompletionDay(t *testing.T) {
+	srv := newServer(t)
+
+	require.NotEmpty(t, list(t, srv, "?status=completed&from=2026-01-01&to=2026-12-31").Data, "completed jobs exist in the seed")
+
+	got := list(t, srv, "?status=completed&completed_from=2026-01-01&completed_to=2026-12-31")
+	require.Empty(t, got.Data)
+	require.NotNil(t, got.Summary)
+	require.EqualValues(t, 0, got.Summary.Count)
+}
+
 func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 	srv := newServer(t)
 
@@ -126,6 +138,9 @@ func TestListRejectsInvalidRequestsWithFieldDetails(t *testing.T) {
 		{"unknown tab", "?tab=archived", "tab", "must be one of: active, deleted"},
 		{"unknown status", "?status=done", "status", "must be one of: unconfirmed, confirmed, completed, cancelled"},
 		{"bad date", "?from=yesterday", "from", "must be a date in YYYY-MM-DD format"},
+		{"bad completed_from", "?completed_from=yesterday", "completed_from", "must be a date in YYYY-MM-DD format"},
+		{"completed_to before completed_from", "?completed_from=2026-10-05&completed_to=2026-10-04", "completed_to",
+			"must not be before completed_from"},
 		{"bad sort", "?sort=total", "sort",
 			"must be one of: customer, service_type, scheduled_at, address, city, zip, county, invoice_value, status"},
 		{"unknown parameter", "?state=TX", "state", "is not a supported parameter"},

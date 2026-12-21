@@ -44,7 +44,7 @@ func TestBuildTotalSalesListQueryDefault(t *testing.T) {
 	require.Contains(t, stmt.SQL, "i.status::text = ANY($1::text[])", "only sent and paid invoices are sales")
 	require.Contains(t, stmt.SQL, "ORDER BY i.document_date DESC, i.id DESC")
 	require.Contains(t, stmt.SQL, "LIMIT $2")
-	require.Equal(t, []any{[]string{"sent", "paid"}, 51}, stmt.Args, "one extra row is fetched to detect another page")
+	require.Equal(t, []any{[]string{"sent", "partial_paid", "paid"}, 51}, stmt.Args, "one extra row is fetched to detect another page")
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
@@ -55,12 +55,12 @@ func TestBuildTotalSalesListQuerySelectsAmountAndDerivedStatus(t *testing.T) {
 	require.Contains(t, stmt.SQL, "(i.total * 100)::bigint")
 	require.Contains(t, stmt.SQL, derivedStatus)
 	require.Contains(t, stmt.SQL, "WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'")
-	require.Contains(t, stmt.SQL, "WHEN pay.paid > 0 THEN 'partial'")
+	require.Contains(t, stmt.SQL, "WHEN i.status = 'partial_paid' OR pay.paid > 0 THEN 'partial'")
 	require.Contains(t, stmt.SQL, "ELSE 'sent' END")
 }
 
 func TestBuildTotalSalesListQueryEverySortKeyAndDirection(t *testing.T) {
-	statusExpr := "(CASE\n    WHEN i.status = 'paid' THEN 'paid'\n    WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'\n    WHEN pay.paid > 0 THEN 'partial'\n    ELSE 'sent' END)"
+	statusExpr := "(CASE\n    WHEN i.status = 'paid' THEN 'paid'\n    WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'\n    WHEN i.status = 'partial_paid' OR pay.paid > 0 THEN 'partial'\n    ELSE 'sent' END)"
 	wantExpr := map[model.TotalSaleSortKey]struct{ expr, cast string }{
 		model.TotalSaleSortInvoiceNumber: {"i.document_number", "text"},
 		model.TotalSaleSortCustomer:      {"lower(c.display_name)", "text"},
@@ -108,7 +108,7 @@ func TestBuildTotalSalesListQueryFiltersAddClausesAndArgsInOrder(t *testing.T) {
 	require.Equal(t, []any{
 		time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
-		[]string{"sent", "paid"},
+		[]string{"sent", "partial_paid", "paid"},
 		[]string{"paid", "partial"},
 		[]int64{3, 5},
 		"%85004%",

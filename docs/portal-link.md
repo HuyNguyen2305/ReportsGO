@@ -28,11 +28,11 @@ for a portal-backed deployment, not a mixed one.
 | View | From | Notes |
 |---|---|---|
 | `customers`, `customer_phones`, `service_locations`, `service_types` | `customers`, `locations`, `services` | `name` is the display name; the portal's one phone is the only phone |
-| `billing_documents` | `billing_documents` | cents become dollars; `number` is the document number; `open` and `partially_paid` show as `sent`; an invoice's job is the work order of the estimate it came from |
-| `payments` | `payments` | method and card brand/last 4 as the portal stored them (older payments are `other`); the date is the payment's day in `America/Chicago` |
+| `billing_documents` | `billing_documents` | cents become dollars; `number` is the document number; `open` shows as `sent` and `partially_paid` as `partial_paid`; an invoice's job is the work order of the estimate it came from |
+| `payments` | `payments` | method and card brand/last 4 as the portal stored them (older payments are `other`); the status is the portal's (`paid`, `failed` or `refunded`; needs ClientPortalGO migration 000021, so migrate the portal before refreshing the views); the date is the payment's day in `America/Chicago` |
 | `customers` also carries | `bookings` | `first_name`, `last_name`, `top_note` are empty (the portal keeps one name and no notes, so every name format shows the full name); `booked_online` is always true (every portal booking is made online); `status` is `lead` until the customer has a booking, then `active`; `lead_source_id` is empty |
 | `lead_sources` | none | always empty: the portal records no lead source, so the Source filters of Online Bookings and Inbound Leads have no choices and every row's source is `none` |
-| `jobs` | `work_orders` + `bookings` | one job per work order; cancelled booking = `cancelled`, `completed` = `completed`, `in_progress` = `confirmed`, `scheduled` = `unconfirmed`; value = the estimate total |
+| `jobs` | `work_orders` + `bookings` | one job per work order; `completed_at` is the work order's; cancelled booking = `cancelled`, `completed` = `completed`, `in_progress` = `confirmed`, `scheduled` = `unconfirmed`; value = the estimate total; `booked_online` is the booking's `source` (`online` unless staff made it; needs ClientPortalGO migration 000022) |
 | `recurring_invoices` | `booking_series` + `services` | the repeat rule is the service template's (`daily/weekly/monthly/yearly` become day/week/month/year, every `repeat_every`, weekday of the first job for weekly, `ends_after` as the occurrence count); status `ended` once `ended_at` is set, else `active`; action `create_only`; total value = the template's lines, or its price when it has none; no next invoice |
 | `items`, `invoice_items` | `billing_document_items` | an item is a distinct line name (ids numbered by name on each read); an invoice line is `quantity x unit price`; estimate lines are left out |
 
@@ -41,7 +41,7 @@ The portal mirrors its bookings, series and paid invoices into RecurringJob_Go, 
 
 | View | RecurringJob data used |
 |---|---|
-| `jobs` | the visit's occurrence: `completed` and `confirmed` as is, `canceled` and `terminate_service` as `cancelled`; a visit with no occurrence yet keeps the portal status |
+| `jobs` | the visit's occurrence: `completed` and `confirmed` as is, `canceled` and `terminate_service` as `cancelled`; a visit with no occurrence yet keeps the portal status; `completed_at` is the occurrence's, else the portal's |
 | `billing_documents` | the visit's live invoice: `paid` shows paid, `void` and `refunded` show void (ReportsGO has no refunded status) |
 | `recurring_invoices` | the series job's recurrence: unit, interval, occurrence count and end date; ended once its end date has passed |
 
