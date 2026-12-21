@@ -70,16 +70,16 @@ func listAging(ctx context.Context, conn db.DBTX, q model.AgingQuery) ([]model.A
 	out := make([]model.AgingRow, 0, q.Limit+1)
 	for rows.Next() {
 		var (
-			row                    model.AgingRow
-			d0, d31, d61, d90, tot int64
+			row                         model.AgingRow
+			cur, d1, d31, d61, d90, tot int64
 		)
 		if err := rows.Scan(
 			&row.ID, &row.CustomerID, &row.LocationID, &row.CustomerName, &row.Location, &row.BillingEmail, &row.Phone,
-			&d0, &d31, &d61, &d90, &tot, &row.SortValue,
+			&cur, &d1, &d31, &d61, &d90, &tot, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan accounts aging report row: %w", err)
 		}
-		row.D0to30, row.D31to60, row.D61to90, row.D90Plus = model.Money(d0), model.Money(d31), model.Money(d61), model.Money(d90)
+		row.Current, row.D1to30, row.D31to60, row.D61to90, row.D90Plus = model.Money(cur), model.Money(d1), model.Money(d31), model.Money(d61), model.Money(d90)
 		row.Total = model.Money(tot)
 		out = append(out, row)
 	}
@@ -96,14 +96,14 @@ func summarizeAging(ctx context.Context, conn db.DBTX, f model.AgingFilter) (mod
 	}
 
 	var (
-		s                      model.AgingSummary
-		d0, d31, d61, d90, tot int64
+		s                           model.AgingSummary
+		cur, d1, d31, d61, d90, tot int64
 	)
-	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &d0, &d31, &d61, &d90, &tot,
-		&s.N0to30, &s.N31to60, &s.N61to90, &s.N90Plus); err != nil {
+	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &cur, &d1, &d31, &d61, &d90, &tot,
+		&s.NCurrent, &s.N1to30, &s.N31to60, &s.N61to90, &s.N90Plus); err != nil {
 		return model.AgingSummary{}, fmt.Errorf("query accounts aging summary: %w", err)
 	}
-	s.D0to30, s.D31to60, s.D61to90, s.D90Plus = model.Money(d0), model.Money(d31), model.Money(d61), model.Money(d90)
+	s.Current, s.D1to30, s.D31to60, s.D61to90, s.D90Plus = model.Money(cur), model.Money(d1), model.Money(d31), model.Money(d61), model.Money(d90)
 	s.Total = model.Money(tot)
 	return s, nil
 }

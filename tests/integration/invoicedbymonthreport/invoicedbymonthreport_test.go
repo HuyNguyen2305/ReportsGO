@@ -66,7 +66,7 @@ func TestInvoicedByMonthMatchesTheInvoices(t *testing.T) {
 	for m := range want {
 		require.NoError(t, pool.QueryRow(context.Background(), `
 SELECT to_char(COALESCE(SUM(total), 0), 'FM999999990.00') FROM billing_documents
-WHERE parent_type = 'invoice' AND deleted_at IS NULL AND status IN ('sent', 'paid')
+WHERE parent_type = 'invoice' AND deleted_at IS NULL AND status IN ('sent', 'partial_paid', 'paid')
   AND document_date >= make_date(2026, $1, 1) AND document_date < make_date(2026, $1, 1) + interval '1 month'`, m+1).Scan(&want[m]))
 	}
 

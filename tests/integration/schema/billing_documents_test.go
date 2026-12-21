@@ -47,10 +47,12 @@ func TestBillingDocumentStatusesDependOnType(t *testing.T) {
 	}{
 		{"invoice", "paid", false},
 		{"invoice", "void", false},
+		{"invoice", "partial_paid", false},
 		{"invoice", "accepted", true},
 		{"invoice", "declined", true},
 		{"estimate", "accepted", false},
 		{"estimate", "declined", false},
+		{"estimate", "partial_paid", true},
 		{"estimate", "paid", true},
 		{"estimate", "void", true},
 	}

@@ -7,7 +7,7 @@ decimal string with two places (`"148.56"`), never a JSON number.
 It is a trimmed view of the [Invoices](invoices.md) report: the same invoices, with the columns Invoice, Customer,
 Date, Status and Amount, and a total at the foot.
 
-**What counts as a sale.** Invoices that were **sent or paid** and are not deleted. Drafts, voids,
+**What counts as a sale.** Invoices that were **sent, partly paid or paid** and are not deleted. Drafts, voids,
 deleted invoices and estimates are not sales, so there is no `lifecycle` parameter.
 
 | Endpoint | Purpose |

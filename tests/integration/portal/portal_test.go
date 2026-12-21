@@ -128,6 +128,31 @@ func TestReportsReadPortalData(t *testing.T) {
 		assert.Equal(t, model.TotalSalePartial, r.Status)
 	})
 
+	t.Run("a payment's status comes from the portal, and only paid ones are collected", func(t *testing.T) {
+		_, err := w.portal.Exec(ctx, `INSERT INTO payments (billing_document_id, amount_cents, paid_at, method, card_brand, card_last4, status)
+			VALUES (3, 700, '2026-10-15 15:00:00Z', 'card', 'visa', '4242', 'failed'),
+			       (3, 800, '2026-10-16 15:00:00Z', 'card', 'visa', '4242', 'refunded')`)
+		require.NoError(t, err)
+		from, to := october()
+		all, err := repository.NewPaymentRepository(w.reports).Page(ctx, model.PaymentQuery{
+			Filter: model.PaymentFilter{DateFrom: from, DateTo: to},
+			Sort:   model.PaymentSort{Key: model.PaymentSortDate}, Limit: 100}, false)
+		require.NoError(t, err)
+		var got []string
+		for _, r := range all.Rows {
+			got = append(got, string(r.Status))
+		}
+		assert.ElementsMatch(t, []string{"paid", "paid", "failed", "refunded"}, got, "the Payments report shows every status")
+
+		collected, err := repository.NewPaymentsCollectedRepository(w.reports).Page(ctx, model.PaymentCollectedQuery{
+			Filter: model.PaymentCollectedFilter{DateFrom: from, DateTo: to},
+			Sort:   model.PaymentCollectedSort{Key: model.PaymentCollectedSortDate}, Limit: 100}, false)
+		require.NoError(t, err)
+		assert.Len(t, collected.Rows, 2, "failed and refunded payments are not collected")
+		_, err = w.portal.Exec(ctx, `DELETE FROM payments WHERE status <> 'paid'`)
+		require.NoError(t, err)
+	})
+
 	t.Run("Payments Collected has the method and card, and dates payments in the business timezone", func(t *testing.T) {
 		from, to := october()
 		page, err := repository.NewPaymentsCollectedRepository(w.reports).Page(ctx, model.PaymentCollectedQuery{
@@ -171,6 +196,40 @@ func TestReportsReadPortalData(t *testing.T) {
 			got = append(got, strings.Join([]string{r.ServiceType, string(r.Status)}, ":"))
 		}
 		assert.ElementsMatch(t, []string{"Weekly Service:completed", "Weekly Service:cancelled"}, got)
+	})
+
+	t.Run("a job is booked online unless its booking says staff made it", func(t *testing.T) {
+		jobs := func(online *bool) int {
+			page, err := repository.NewJobRepository(w.reports).Page(ctx, model.JobQuery{
+				Filter: model.JobFilter{BookedOnline: online},
+				Sort:   model.JobSort{Key: model.JobSortCustomer}, Limit: 100}, false)
+			require.NoError(t, err)
+			return len(page.Rows)
+		}
+		yes, no := true, false
+		assert.Equal(t, 2, jobs(&yes), "both portal bookings are online")
+		assert.Zero(t, jobs(&no))
+
+		_, err := w.portal.Exec(ctx, `UPDATE bookings SET source = 'staff' WHERE id = 1`)
+		require.NoError(t, err)
+		assert.Equal(t, 1, jobs(&yes))
+		assert.Equal(t, 1, jobs(&no))
+		_, err = w.portal.Exec(ctx, `UPDATE bookings SET source = 'online' WHERE id = 1`)
+		require.NoError(t, err)
+	})
+
+	t.Run("a job's completion time comes from the work order", func(t *testing.T) {
+		_, err := w.portal.Exec(ctx, `UPDATE work_orders SET completed_at = '2026-10-12T15:00:00Z' WHERE booking_id = 1`)
+		require.NoError(t, err)
+
+		page, err := repository.NewServiceLookupRepository(w.reports).Page(ctx, model.ServiceLookupQuery{
+			Filter: model.ServiceLookupFilter{
+				Statuses:      []model.JobStatus{model.JobCompleted},
+				CompletedFrom: time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC), CompletedBefore: time.Date(2026, 10, 13, 0, 0, 0, 0, time.UTC),
+			},
+			Sort: model.ServiceLookupSort{Key: model.ServiceLookupSortCustomer}, Limit: 100}, false)
+		require.NoError(t, err)
+		assert.Len(t, page.Rows, 1, "only the work order completed that day")
 	})
 
 	t.Run("Accounts Aging counts the unpaid balance", func(t *testing.T) {

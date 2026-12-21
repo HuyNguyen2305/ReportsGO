@@ -303,7 +303,7 @@ func TestBuildInvoiceSummaryQuery(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Contains(t, stmt.SQL, "count(*)")
-	require.Contains(t, stmt.SQL, "CASE WHEN i.status = 'sent' THEN")
+	require.Contains(t, stmt.SQL, "CASE WHEN i.status IN ('sent', 'partial_paid') THEN")
 	require.Contains(t, stmt.SQL, "p.deleted_at IS NULL AND p.status = 'paid'")
 	require.NotContains(t, stmt.SQL, "LATERAL", "payments must be summed per sent invoice, not joined for every invoice")
 	require.NotContains(t, stmt.SQL, "ORDER BY")

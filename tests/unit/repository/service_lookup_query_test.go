@@ -43,6 +43,36 @@ func TestBuildServiceLookupListQueryFilters(t *testing.T) {
 	requirePlaceholdersMatchArgs(t, stmt)
 }
 
+func TestBuildServiceLookupQueriesFilterByCompletionTime(t *testing.T) {
+	f := model.ServiceLookupFilter{
+		CompletedFrom:   time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+		CompletedBefore: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+		Statuses:        []model.JobStatus{model.JobCompleted},
+	}
+	list, err := repository.BuildServiceLookupListQuery(serviceLookupQuery(f, model.ServiceLookupSortScheduledAt, false))
+	require.NoError(t, err)
+	summary, err := repository.BuildServiceLookupSummaryQuery(f)
+	require.NoError(t, err)
+	daily, err := repository.BuildServiceLookupDailyQuery(f)
+	require.NoError(t, err)
+
+	for name, stmt := range map[string]repository.Statement{"list": list, "summary": summary, "daily": daily} {
+		t.Run(name, func(t *testing.T) {
+			require.Contains(t, stmt.SQL, "j.completed_at >= $", "a job with no completion time never matches")
+			require.Contains(t, stmt.SQL, "j.completed_at < $")
+			require.Contains(t, stmt.Args, f.CompletedFrom)
+			require.Contains(t, stmt.Args, f.CompletedBefore)
+			requirePlaceholdersMatchArgs(t, stmt)
+		})
+	}
+
+	t.Run("open sides add no condition", func(t *testing.T) {
+		stmt, err := repository.BuildServiceLookupListQuery(serviceLookupQuery(model.ServiceLookupFilter{}, model.ServiceLookupSortScheduledAt, false))
+		require.NoError(t, err)
+		require.NotContains(t, stmt.SQL, "completed_at")
+	})
+}
+
 func TestBuildServiceLookupListQueryJoins(t *testing.T) {
 	stmt, err := repository.BuildServiceLookupListQuery(serviceLookupQuery(model.ServiceLookupFilter{}, model.ServiceLookupSortCustomer, false))
 	require.NoError(t, err)

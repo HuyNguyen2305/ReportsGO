@@ -55,6 +55,9 @@ func applyJobFilter(w *whereBuilder, f model.JobFilter) {
 	if len(f.ServiceTypeIDs) > 0 {
 		w.add("j.service_type_id = ANY(" + w.arg(f.ServiceTypeIDs) + "::bigint[])")
 	}
+	if f.BookedOnline != nil {
+		w.add("j.booked_online = " + w.arg(*f.BookedOnline))
+	}
 	applySearchOn(w, f.Search, "c.display_name", "c.account_number", "st.name", "ph.number", "sl.address_line1", "sl.city")
 }
 

@@ -98,6 +98,12 @@ func applyServiceLookupFilter(w *whereBuilder, f model.ServiceLookupFilter) {
 	if len(f.ServiceTypeIDs) > 0 {
 		w.add("j.service_type_id = ANY(" + w.arg(f.ServiceTypeIDs) + "::bigint[])")
 	}
+	if !f.CompletedFrom.IsZero() {
+		w.add("j.completed_at >= " + w.arg(f.CompletedFrom.UTC()) + "::timestamptz")
+	}
+	if !f.CompletedBefore.IsZero() {
+		w.add("j.completed_at < " + w.arg(f.CompletedBefore.UTC()) + "::timestamptz")
+	}
 	applySearchOn(w, f.Search, "c.display_name", "c.account_number", "ph.number", "st.name", "sl.address_line1", "sl.city")
 }
 

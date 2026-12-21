@@ -114,6 +114,31 @@ func TestServiceLookupListTabAndDateRange(t *testing.T) {
 	})
 }
 
+func TestServiceLookupListCompletedRange(t *testing.T) {
+	tests := []struct {
+		name                  string
+		from, to              string
+		wantFrom, wantBefore  time.Time
+		wantUnscheduled       bool
+		wantScheduledFromZero bool
+	}{
+		{"no completion range leaves it open and keeps the month", "", "", time.Time{}, time.Time{}, true, false},
+		{"both ends", "2026-10-01", "2026-10-31", date(2026, 10, 1), date(2026, 11, 1), false, true},
+		{"only from leaves the end open", "2026-10-05", "", date(2026, 10, 5), time.Time{}, false, true},
+		{"only to leaves the start open", "", "2026-10-05", time.Time{}, date(2026, 10, 6), false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			q, _ := runServiceLookup(t, service.ListServiceLookupParams{CompletedFrom: tt.from, CompletedTo: tt.to}, nil)
+
+			require.Equal(t, tt.wantFrom, q.Filter.CompletedFrom)
+			require.Equal(t, tt.wantBefore, q.Filter.CompletedBefore)
+			require.Equal(t, tt.wantUnscheduled, q.Filter.IncludeUnscheduled, "a completion range turns the month default off")
+			require.Equal(t, tt.wantScheduledFromZero, q.Filter.ScheduledFrom.IsZero())
+		})
+	}
+}
+
 func TestServiceLookupListUnscheduledJobs(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -238,6 +263,10 @@ func TestServiceLookupListRejectsInvalidInput(t *testing.T) {
 		{"unknown tab", service.ListServiceLookupParams{Tab: "archived"}, "tab", "must be one of: active, deleted"},
 		{"bad from", service.ListServiceLookupParams{From: "10/01/2026"}, "from", "must be a date in YYYY-MM-DD format"},
 		{"to before from", service.ListServiceLookupParams{From: "2026-10-05", To: "2026-10-04"}, "to", "must not be before from"},
+		{"bad completed_from", service.ListServiceLookupParams{CompletedFrom: "10/01/2026"}, "completed_from", "must be a date in YYYY-MM-DD format"},
+		{"bad completed_to", service.ListServiceLookupParams{CompletedTo: "soon"}, "completed_to", "must be a date in YYYY-MM-DD format"},
+		{"completed_to before completed_from", service.ListServiceLookupParams{CompletedFrom: "2026-10-05", CompletedTo: "2026-10-04"},
+			"completed_to", "must not be before completed_from"},
 		{"unknown status", service.ListServiceLookupParams{Status: []string{"done"}}, "status", "must be one of: unconfirmed, confirmed, completed, cancelled"},
 		{"service type not a number", service.ListServiceLookupParams{ServiceType: []string{"abc"}}, "service_type", "must be positive whole numbers"},
 		{"search too long", service.ListServiceLookupParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},

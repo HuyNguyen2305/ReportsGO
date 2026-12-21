@@ -10,7 +10,8 @@ type AgingResponse struct {
 	BillingEmail *string `json:"billing_email"`
 	Phone        *string `json:"phone"`
 
-	D0to30  string `json:"d0_30"`
+	Current string `json:"d_current"`
+	D1to30  string `json:"d1_30"`
 	D31to60 string `json:"d31_60"`
 	D61to90 string `json:"d61_90"`
 	D90Plus string `json:"d90_plus"`
@@ -30,16 +31,18 @@ type AgingListResponse struct {
 // AgingSummaryResponse totals the filtered rows.
 type AgingSummaryResponse struct {
 	Count   int64  `json:"count"`
-	D0to30  string `json:"d0_30"`
+	Current string `json:"d_current"`
+	D1to30  string `json:"d1_30"`
 	D31to60 string `json:"d31_60"`
 	D61to90 string `json:"d61_90"`
 	D90Plus string `json:"d90_plus"`
 	Total   string `json:"total"`
 	// N* count invoices per bucket; Count counts customer and location rows.
-	N0to30  int64 `json:"n0_30"`
-	N31to60 int64 `json:"n31_60"`
-	N61to90 int64 `json:"n61_90"`
-	N90Plus int64 `json:"n90_plus"`
+	NCurrent int64 `json:"n_current"`
+	N1to30   int64 `json:"n1_30"`
+	N31to60  int64 `json:"n31_60"`
+	N61to90  int64 `json:"n61_90"`
+	N90Plus  int64 `json:"n90_plus"`
 }
 
 // AgingFiltersResponse has everything the report screen needs to build its filter controls.

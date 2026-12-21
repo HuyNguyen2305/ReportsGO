@@ -69,7 +69,7 @@ func (h *JobHandler) Filters(c *gin.Context) {
 
 // Query parameters accepted by the list endpoint.
 var (
-	jobSingleValueParams = []string{"from", "to", "q", "sort", "order", "limit", "cursor"}
+	jobSingleValueParams = []string{"from", "to", "q", "sort", "order", "limit", "cursor", "booked_online"}
 	jobMultiValueParams  = []string{"status", "service_type_id"}
 )
 
@@ -88,6 +88,7 @@ func parseJobQuery(rawQuery string) (service.ListJobsParams, error) {
 		Order:          values.Get("order"),
 		Limit:          values.Get("limit"),
 		Cursor:         values.Get("cursor"),
+		BookedOnline:   values.Get("booked_online"),
 		Status:         flatten(values["status"]),
 		ServiceTypeIDs: flatten(values["service_type_id"]),
 	}, nil

@@ -191,3 +191,15 @@ func TestJobFilterOptions(t *testing.T) {
 		require.ErrorContains(t, err, "load filter options")
 	})
 }
+
+func TestJobListBookedOnlineFilter(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		want *bool
+	}{{"", nil}, {"true", ptr(true)}, {" false ", ptr(false)}} {
+		q, _ := runJobs(t, service.ListJobsParams{BookedOnline: tt.in}, nil)
+		require.Equal(t, tt.want, q.Filter.BookedOnline, "booked_online=%q", tt.in)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

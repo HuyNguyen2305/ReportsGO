@@ -53,7 +53,7 @@ func TestRecurringJobStatusOverridesPortalStatus(t *testing.T) {
 	t.Run("a portal row RecurringJob never saw keeps the portal status", func(t *testing.T) {
 		assert.Equal(t, "completed", jobStatus(1))
 		assert.Equal(t, "cancelled", jobStatus(2))
-		assert.Equal(t, "sent", invoiceStatus(3), "partially paid shows as sent")
+		assert.Equal(t, "partial_paid", invoiceStatus(3), "partially paid shows as partial_paid")
 	})
 
 	// Booking 1 (Oct 12, Chicago) and series 1 are linked to RecurringJob jobs; the portal ids are bigint, the
@@ -93,7 +93,7 @@ INSERT INTO jobs (id, customer_id, location_id, service_type_id, date, start_tim
 		insert("void")
 		assert.Equal(t, "void", invoiceStatus(3))
 		insert("draft") // the voided invoice freed the occurrence; the live invoice is read, and a draft overrides nothing
-		assert.Equal(t, "sent", invoiceStatus(3))
+		assert.Equal(t, "partial_paid", invoiceStatus(3))
 		_, err := w.rj.Exec(ctx, `UPDATE customer_documents SET status = 'sent', number = 'INV-1' WHERE status = 'draft'`)
 		require.NoError(t, err)
 		_, err = w.rj.Exec(ctx, `UPDATE customer_documents SET status = 'paid', paid_at = now() WHERE status = 'sent'`)

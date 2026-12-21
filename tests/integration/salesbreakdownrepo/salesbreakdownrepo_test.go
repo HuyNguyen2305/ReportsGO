@@ -68,7 +68,7 @@ const (
 		WHERE deleted_at IS NULL AND status <> 'cancelled'
 		  AND scheduled_at >= '2026-01-01 00:00+00' AND scheduled_at < '2027-01-01 00:00+00'), 0) * 100
 	  + COALESCE((SELECT SUM(total) FROM billing_documents
-		WHERE parent_type = 'invoice' AND job_id IS NULL AND status IN ('sent', 'paid')
+		WHERE parent_type = 'invoice' AND job_id IS NULL AND status IN ('sent', 'partial_paid', 'paid')
 		  AND deleted_at IS NULL AND document_date BETWEEN '2026-01-01' AND '2026-12-31'), 0) * 100)::bigint`
 	revenueFactsCents = `SELECT ((SELECT COALESCE(SUM(amount), 0) FROM payments
 		WHERE invoice_id IS NOT NULL AND status = 'paid' AND deleted_at IS NULL

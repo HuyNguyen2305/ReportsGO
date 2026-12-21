@@ -317,7 +317,7 @@ func TestFiltersResponseJSONContract(t *testing.T) {
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	require.JSONEq(t, `{
 		"service_types": [{"id": 1, "name": "Bi-Monthly Service"}],
-		"statuses": ["draft", "sent", "paid", "void"],
+		"statuses": ["draft", "sent", "partial_paid", "paid", "void"],
 		"lifecycles": ["active", "deleted"],
 		"sort_keys": ["account_number", "invoice_number", "customer", "job", "billing_email", "date",
 		              "total", "status"],

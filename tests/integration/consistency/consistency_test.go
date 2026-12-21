@@ -122,7 +122,7 @@ func TestServiceLookupAndTheForecastAgreeOnTheValueOfTheScheduledJobs(t *testing
 		jobs += page.Summary.InvoiceValue // a cancelled job adds nothing
 	}
 	joblessInvoices := scalar(t, pool, `SELECT (COALESCE(SUM(total), 0) * 100)::bigint FROM billing_documents
-		WHERE parent_type = 'invoice' AND job_id IS NULL AND status IN ('sent', 'paid') AND deleted_at IS NULL
+		WHERE parent_type = 'invoice' AND job_id IS NULL AND status IN ('sent', 'partial_paid', 'paid') AND deleted_at IS NULL
 		  AND document_date BETWEEN '2026-01-01' AND '2026-12-31'`)
 
 	forecast := breakdown(t, pool, model.SalesBreakdownForecast, model.SalesBreakdownByClient, "")

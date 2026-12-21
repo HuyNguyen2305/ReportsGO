@@ -83,7 +83,7 @@ Take a database backup before running 000023 and 000024.
 | | Last Service Type / Job Status / Last Service Date | latest `jobs` row of that location |
 | Accounts Aging | Customer - Location | `customers.display_name` + the invoice job's `service_locations` |
 | | Billing Email / Phone | `billing_documents.billing_email` / `customer_phones` |
-| | 0-30 / 31-60 / 61-90 / 90+ Days, Total | unpaid balance of invoices (`total` - `payments`) by age of `document_date` |
+| | Current / 1-30 / 31-60 / 61-90 / 90+ Days, Total | unpaid balance of invoices (`total` - `payments`) by days past the due date (`document_date` + `INVOICE_TERMS_DAYS`) |
 | Payments Collected | Payment For / Customer / Method / Date / Amount | `payments.*`, `customers.display_name` |
 | | Service State | `service_locations.state` of the invoice's job |
 | Total Sales | Invoice / Customer / Date / Status / Amount | `billing_documents.*` (`parent_type = 'invoice'`), `customers.display_name` |

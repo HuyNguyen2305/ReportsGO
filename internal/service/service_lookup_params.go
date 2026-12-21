@@ -13,6 +13,8 @@ import (
 type ListServiceLookupParams struct {
 	Tab      string // tab: active | deleted
 	From, To string // from, to: YYYY-MM-DD, on the day the job is scheduled, in the server's time zone
+	// CompletedFrom, CompletedTo: completed_from, completed_to: YYYY-MM-DD, on the day the job was completed
+	CompletedFrom, CompletedTo string
 
 	Status      []string // status
 	ServiceType []string // service_type
@@ -45,6 +47,22 @@ func (v *validator) serviceLookupTab(raw string) model.ServiceLookupTab {
 	return model.ServiceLookupActive
 }
 
+// completedRange parses completed_from and completed_to like from and to, but with no default: neither given leaves
+// both sides open.
+func (v *validator) completedRange(rawFrom, rawTo string) (from, to time.Time) {
+	var fromOK, toOK bool
+	if raw := strings.TrimSpace(rawFrom); raw != "" {
+		from, fromOK = v.date("completed_from", raw)
+	}
+	if raw := strings.TrimSpace(rawTo); raw != "" {
+		to, toOK = v.date("completed_to", raw)
+	}
+	if fromOK && toOK && to.Before(from) {
+		v.add("completed_to", "must not be before completed_from")
+	}
+	return from, to
+}
+
 // parseServiceLookupParams validates and normalizes p. All problems are returned together as one
 // model.InvalidInput error. now supplies the default date range.
 func parseServiceLookupParams(p ListServiceLookupParams, now time.Time) (serviceLookupRequest, error) {
@@ -54,12 +72,22 @@ func parseServiceLookupParams(p ListServiceLookupParams, now time.Time) (service
 	filter.Tab = v.serviceLookupTab(p.Tab)
 
 	// With no dates the tabs show the current month and the jobs that are not scheduled yet.
-	explicit := strings.TrimSpace(p.From) != "" || strings.TrimSpace(p.To) != ""
-	from, to := v.dateRange(p.From, p.To, now)
+	// A completion range counts as explicit: the jobs asked for are not "this month's schedule" any more.
+	completedAsked := strings.TrimSpace(p.CompletedFrom) != "" || strings.TrimSpace(p.CompletedTo) != ""
+	explicit := strings.TrimSpace(p.From) != "" || strings.TrimSpace(p.To) != "" || completedAsked
+	var from, to time.Time
+	if explicit {
+		from, to = v.openDateRange(p.From, p.To)
+	} else {
+		from, to = v.dateRange(p.From, p.To, now)
+	}
 	// The dates are inclusive calendar days in the clock's time zone; the filter works on instants.
 	filter.ScheduledFrom, filter.ScheduledBefore = createdRange(from, to, now.Location())
 	filter.IncludeUnscheduled = !explicit
 	filter.Zone = now.Location().String()
+
+	completedFrom, completedTo := v.completedRange(p.CompletedFrom, p.CompletedTo)
+	filter.CompletedFrom, filter.CompletedBefore = createdRange(completedFrom, completedTo, now.Location())
 
 	filter.Statuses = parseEnums(&v, "status", p.Status, model.JobStatuses)
 	filter.ServiceTypeIDs = v.ids("service_type", p.ServiceType)

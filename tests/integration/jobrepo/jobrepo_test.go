@@ -587,3 +587,26 @@ func pageSummary(ctx context.Context, r *repository.JobRepository, f model.JobFi
 	}
 	return *page.Summary, nil
 }
+
+func TestBookedOnlineFilter(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	_, err := e.pool.Exec(ctx, `UPDATE jobs SET booked_online = true WHERE id IN (SELECT id FROM jobs WHERE deleted_at IS NULL ORDER BY id LIMIT 5)`)
+	require.NoError(t, err)
+
+	all := len(e.listAll(t, model.JobFilter{}, model.JobSortCreatedAt, false))
+	yes, no := true, false
+	for _, tt := range []struct {
+		name string
+		in   *bool
+		want int
+	}{{"all", nil, all}, {"online", &yes, 5}, {"not online", &no, all - 5}} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := model.JobFilter{BookedOnline: tt.in}
+			require.Len(t, e.listAll(t, f, model.JobSortCreatedAt, false), tt.want)
+			summary, err := pageSummary(ctx, e.repo, f)
+			require.NoError(t, err)
+			require.EqualValues(t, tt.want, summary.Count, "the count follows the filter")
+		})
+	}
+}

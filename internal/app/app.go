@@ -60,7 +60,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 	paymentsCollected := handler.NewPaymentsCollectedHandler(
 		service.NewPaymentsCollectedService(repository.NewPaymentsCollectedRepository(pool), clock), logger)
 	accountsAging := handler.NewAccountsAgingHandler(
-		service.NewAccountsAgingService(repository.NewAccountsAgingRepository(pool), clock), logger)
+		service.NewAccountsAgingService(repository.NewAccountsAgingRepository(pool), clock).WithTermsDays(int(cfg.InvoiceTermsDays)), logger)
 	noActiveJobs := handler.NewNoActiveJobsHandler(
 		service.NewNoActiveJobsService(repository.NewNoActiveJobsRepository(pool), clock), logger)
 	serviceLookup := handler.NewServiceLookupHandler(

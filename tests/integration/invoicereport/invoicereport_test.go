@@ -495,7 +495,7 @@ func TestFiltersEndpointReflectsTheDatabase(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp.body, &f))
 
 	require.Len(t, f.ServiceTypes, 5)
-	require.Equal(t, []string{"draft", "sent", "paid", "void"}, f.Statuses)
+	require.Equal(t, []string{"draft", "sent", "partial_paid", "paid", "void"}, f.Statuses)
 	require.Equal(t, []string{"active", "deleted"}, f.Lifecycles)
 	require.Len(t, f.SortKeys, 8)
 	require.Equal(t, dto.SortResponse{Key: "date", Order: "desc"}, f.DefaultSort)

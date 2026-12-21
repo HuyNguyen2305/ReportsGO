@@ -23,6 +23,7 @@ Anything not listed here is rejected (see [Strictness](#strictness)). That inclu
 |---|---|---|---|
 | `tab` | `active` \| `deleted` | See [Tabs](#tabs) | `active` |
 | `from`, `to` | `YYYY-MM-DD` | Inclusive range of the job's **scheduled day**, in the server's `APP_TIMEZONE` (UTC by default). If **both** are missing: both tabs use the current month **and also list the jobs that are not scheduled yet**. If only one is sent, the other end is open. `to` must not be before `from`. When a range is sent, a job that was never scheduled does not match it. | see left |
+| `completed_from`, `completed_to` | `YYYY-MM-DD` | Inclusive range of the day the job was **completed**, in the server's `APP_TIMEZONE`. No default: with neither sent, completion is not filtered. If only one is sent, the other end is open. `completed_to` must not be before `completed_from`. A job with no completion time (not completed, or completed before the time was recorded) does not match a range. Sending either one also turns off the current-month default of `from`/`to`. Combine with `status=completed` to count the jobs finished in a period. | none |
 | `status` | multi | `unconfirmed`, `confirmed`, `completed`, `cancelled` | all |
 | `service_type` | multi | Service type ids | all |
 | `q` | text | Case-insensitive substring of the customer name, account number, phone, service type, address line and city. LIKE wildcards are matched literally. | none |

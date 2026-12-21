@@ -179,8 +179,22 @@ func TestAgingListFollowsACursor(t *testing.T) {
 	require.False(t, page2.HasMore)
 }
 
+func TestAgingListPassesTheInvoiceTermsToTheRepository(t *testing.T) {
+	var got model.AgingQuery
+	repo := servicemocks.NewMockAccountsAgingRepository(t)
+	repo.EXPECT().Page(mock.Anything, mock.Anything, true).
+		Run(func(_ context.Context, q model.AgingQuery, _ bool) { got = q }).
+		Return(model.AgingPage{}, nil).Once()
+
+	_, err := service.NewAccountsAgingService(repo, fixedClock(october21)).WithTermsDays(30).
+		List(context.Background(), service.ListAgingParams{})
+
+	require.NoError(t, err)
+	require.Equal(t, 30, got.Filter.TermsDays)
+}
+
 func TestAgingListSummaryComesFromTheRepositoryOnTheFirstPage(t *testing.T) {
-	want := &model.AgingSummary{Count: 27, D0to30: 100, D31to60: 200, D61to90: 300, D90Plus: 400, Total: 1000}
+	want := &model.AgingSummary{Count: 27, D1to30: 100, D31to60: 200, D61to90: 300, D90Plus: 400, Total: 1000}
 	repo := servicemocks.NewMockAccountsAgingRepository(t)
 	repo.EXPECT().Page(mock.Anything, mock.Anything, true).Return(model.AgingPage{Summary: want}, nil).Once()
 
@@ -231,7 +245,7 @@ func TestAgingListRejectsInvalidInput(t *testing.T) {
 		{"email with NUL", service.ListAgingParams{Email: "a\x00b"}, "email", "must not contain NUL characters"},
 		{"search too long", service.ListAgingParams{Search: strings.Repeat("a", 101)}, "q", "must be at most 100 characters long"},
 		{"unknown sort", service.ListAgingParams{Sort: "status"}, "sort",
-			"must be one of: customer, total, d0_30, d31_60, d61_90, d90_plus"},
+			"must be one of: customer, total, d_current, d1_30, d31_60, d61_90, d90_plus"},
 		{"bad order", service.ListAgingParams{Order: "up"}, "order", "must be asc or desc"},
 		{"limit zero", service.ListAgingParams{Limit: "0"}, "limit", "must be a whole number between 1 and 200"},
 		{"garbage cursor", service.ListAgingParams{Cursor: "not-a-cursor"}, "cursor", "is not a valid cursor"},
