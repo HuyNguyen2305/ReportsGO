@@ -82,7 +82,7 @@ func TestListReturnsTheFirstPageWithItsSummary(t *testing.T) {
 	require.Len(t, out.Data, 2)
 	require.True(t, out.Page.HasMore)
 	require.NotNil(t, out.Page.NextCursor)
-	require.Equal(t, &dto.TotalSaleSummaryResponse{Count: 12, Amount: "1075.06"}, out.Summary)
+	require.Equal(t, &dto.TotalSaleSummaryResponse{Count: 12, Amount: "1075.06", Tax: "0.00"}, out.Summary)
 	require.Equal(t, dto.DateRangeResponse{From: ptr("2026-10-01"), To: ptr("2026-10-31")}, out.Range)
 	require.Equal(t, "85031", out.Data[0].InvoiceNumber)
 	require.Equal(t, "2026-10-22", out.Data[0].Date)

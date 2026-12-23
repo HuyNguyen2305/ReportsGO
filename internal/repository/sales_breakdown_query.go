@@ -107,7 +107,8 @@ func salesBreakdownFacts(w *whereBuilder, f model.SalesBreakdownFilter) (string,
 		bounds := w.arg(f.MonthStarts[:]) + "::timestamptz[]"
 		from, to := w.arg(f.YearFrom)+"::date", w.arg(f.YearTo)+"::date"
 		// A scheduled job counts at its value in the month it is scheduled, read in the business time zone through
-		// the month starts; an invoice without a job counts at its total in its invoice month.
+		// the month starts; an invoice without a job counts at its total less sales tax
+		// in its invoice month, because a job's value has no tax either.
 		return `
     SELECT 1 AS kind, j.id, j.customer_id, j.id AS job_id, NULL::bigint AS invoice_id,
         width_bucket(j.scheduled_at, ` + bounds + `) AS month, j.invoice_value AS amount
@@ -115,7 +116,7 @@ func salesBreakdownFacts(w *whereBuilder, f model.SalesBreakdownFilter) (string,
     WHERE j.deleted_at IS NULL AND j.status <> 'cancelled'
       AND j.scheduled_at >= (` + bounds + `)[1] AND j.scheduled_at < (` + bounds + `)[13]
     UNION ALL
-    SELECT 2, i.id, i.customer_id, NULL::bigint, i.id, extract(month FROM i.document_date)::int, i.total
+    SELECT 2, i.id, i.customer_id, NULL::bigint, i.id, extract(month FROM i.document_date)::int, i.total - i.tax
     FROM billing_documents i
     WHERE i.parent_type = 'invoice' AND i.job_id IS NULL AND i.status IN ('sent', 'partial_paid', 'paid')
       AND i.deleted_at IS NULL

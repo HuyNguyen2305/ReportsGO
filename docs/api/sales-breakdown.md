@@ -40,7 +40,7 @@ Anything not listed here is rejected (see [Strictness](#strictness)).
 
 | `type` | Each amount is | In the month of |
 |---|---|---|
-| `forecast` | every job that is **not deleted, not cancelled and scheduled**, at its invoice value; plus every **invoice without a job** that is sent or paid and not deleted, at its total | the job's scheduled time (business time zone); the invoice date |
+| `forecast` | every job that is **not deleted, not cancelled and scheduled**, at its invoice value; plus every **invoice without a job** that is sent or paid and not deleted, at its total. Both leave out sales tax | the job's scheduled time (business time zone); the invoice date |
 | `revenue` | every **payment** for an invoice that is paid and not deleted: its amount | the payment date |
 
 A payment counts whatever became of its invoice (voided or deleted), as in

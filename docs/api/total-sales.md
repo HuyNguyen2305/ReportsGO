@@ -64,7 +64,8 @@ status is `paid` is always `paid` here.
       "customer": { "id": 6, "name": "AAA1 ccc1" },
       "date": "2026-10-26",
       "status": "paid",
-      "amount": "13.64"
+      "amount": "13.64",
+      "tax": "1.04"
     },
     {
       "id": 80,
@@ -72,16 +73,17 @@ status is `paid` is always `paid` here.
       "customer": { "id": 6, "name": "AAA1 ccc1" },
       "date": "2026-10-26",
       "status": "partial",
-      "amount": "85.40"
+      "amount": "85.40",
+      "tax": "0.00"
     }
   ],
   "page": { "limit": 2, "has_more": true, "next_cursor": "eyJrIjoiZGF0ZSIsImQiOnRydWUsInYiOiIyMDI2LTEwLTI2IiwiaWQiOjgwfQ" },
-  "summary": { "count": 28, "amount": "2006.35" },
+  "summary": { "count": 28, "amount": "2006.35", "tax": "1.04" },
   "range": { "from": "2026-10-01", "to": "2026-10-31" }
 }
 ```
 
-- `amount` is the invoice total.
+- `amount` is the invoice total, and `tax` is the sales tax included in it: revenue is `amount` less `tax`.
 - `id` is the invoice id, the same as in the Invoices report.
 - `summary` totals the **whole filtered set**, not just this page, and is only present on the **first page** (when no
   `cursor` is sent); it is `null` on later pages. The rows and the totals are read from one database snapshot, so
@@ -95,7 +97,7 @@ An empty result keeps the same shape:
 {
   "data": [],
   "page": { "limit": 50, "has_more": false, "next_cursor": null },
-  "summary": { "count": 0, "amount": "0.00" },
+  "summary": { "count": 0, "amount": "0.00", "tax": "0.00" },
   "range": { "from": "2025-01-01", "to": "2025-01-31" }
 }
 ```

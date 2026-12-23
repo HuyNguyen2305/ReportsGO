@@ -8,6 +8,7 @@ type TotalSaleResponse struct {
 	Date          string      `json:"date"`
 	Status        string      `json:"status"`
 	Amount        string      `json:"amount"`
+	Tax           string      `json:"tax"`
 }
 
 // TotalSaleListResponse is one page of the Total Sales report.
@@ -24,6 +25,7 @@ type TotalSaleListResponse struct {
 type TotalSaleSummaryResponse struct {
 	Count  int64  `json:"count"`
 	Amount string `json:"amount"`
+	Tax    string `json:"tax"`
 }
 
 // TotalSaleFiltersResponse has everything the report screen needs to build its filter controls.

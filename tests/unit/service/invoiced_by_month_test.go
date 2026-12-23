@@ -18,6 +18,7 @@ import (
 func TestInvoicedByMonthGet(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 10, 21, 9, 0, 0, 0, time.UTC) }
 	months := [12]model.Money{0, 0, 0, 0, 0, 0, 0, 0, 1000, 70880, 0, 0}
+	taxes := [12]model.Money{0, 0, 0, 0, 0, 0, 0, 0, 76, 5400, 0, 0}
 
 	tests := []struct {
 		name      string
@@ -38,7 +39,7 @@ func TestInvoicedByMonthGet(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := servicemocks.NewMockInvoicedByMonthRepository(t)
 			if tt.wantYear != 0 {
-				repo.EXPECT().Months(mock.Anything, tt.wantYear).Return(months, tt.repoErr).Once()
+				repo.EXPECT().Months(mock.Anything, tt.wantYear).Return(months, taxes, tt.repoErr).Once()
 			}
 
 			res, err := service.NewInvoicedByMonthService(repo, now).Get(context.Background(), tt.year)
@@ -56,6 +57,8 @@ func TestInvoicedByMonthGet(t *testing.T) {
 				assert.Equal(t, tt.wantYear, res.Year)
 				assert.Equal(t, months, res.Months)
 				assert.Equal(t, tt.wantTotal, res.Total)
+				assert.Equal(t, taxes, res.TaxMonths)
+				assert.Equal(t, model.Money(5476), res.Tax)
 			}
 		})
 	}

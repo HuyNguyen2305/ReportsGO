@@ -97,6 +97,22 @@ func TestInvoicedByMonthTotalEqualsTotalSales(t *testing.T) {
 	assert.Equal(t, res.Summary.Amount.String(), got.Total, "the same invoices as the Total Sales report")
 }
 
+func TestInvoicedByMonthReportsTheTax(t *testing.T) {
+	srv, pool := newServer(t)
+	_, err := pool.Exec(context.Background(), `UPDATE billing_documents SET tax = 1.25
+WHERE id = (SELECT min(id) FROM billing_documents WHERE parent_type = 'invoice' AND deleted_at IS NULL AND status = 'paid'
+            AND total >= 1.25 AND document_date BETWEEN '2026-10-01' AND '2026-10-31')`)
+	require.NoError(t, err)
+
+	_, body := get(t, srv, path+"?year=2026")
+	var got dto.InvoicedByMonthResponse
+	require.NoError(t, json.Unmarshal(body, &got))
+	require.Len(t, got.TaxMonths, 12)
+	assert.Equal(t, "1.25", got.TaxMonths[9], "October")
+	assert.Equal(t, "0.00", got.TaxMonths[8], "September")
+	assert.Equal(t, "1.25", got.Tax)
+}
+
 func TestInvoicedByMonthRejectsBadInput(t *testing.T) {
 	srv, _ := newServer(t)
 	for _, tc := range []struct{ target, field string }{

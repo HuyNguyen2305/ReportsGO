@@ -16,7 +16,7 @@ SELECT w.id, w.customer_id, b.location_id, w.service_id AS service_type_id,
              WHEN w.status = 'completed' THEN 'completed'
              WHEN w.status = 'in_progress' THEN 'confirmed'
              ELSE 'unconfirmed' END)::public.job_status AS status,
-       b.starts_at AS scheduled_at, (e.total_cents / 100.0)::numeric(12, 2) AS invoice_value, w.created_at,
+       b.starts_at AS scheduled_at, ((e.total_cents - e.tax_cents) / 100.0)::numeric(12, 2) AS invoice_value, w.created_at,
        NULL::timestamptz AS deleted_at, COALESCE(o.completed_at, w.completed_at) AS completed_at,
        (b.source = 'online') AS booked_online
 FROM portal.work_orders w
@@ -36,7 +36,8 @@ SELECT d.id, d.number::text AS document_number, d.customer_id, w.id AS job_id, c
              WHEN rd.status = 'paid' THEN 'paid'
              WHEN d.status = 'open' THEN 'sent'
              WHEN d.status = 'partially_paid' THEN 'partial_paid' ELSE d.status END)::public.billing_status AS status,
-       d.created_at, NULL::timestamptz AS deleted_at, d.parent_type::public.document_parent_type AS parent_type
+       d.created_at, NULL::timestamptz AS deleted_at, d.parent_type::public.document_parent_type AS parent_type,
+       (d.tax_cents / 100.0)::numeric(12, 2) AS tax
 FROM portal.billing_documents d
 JOIN portal.customers c ON c.id = d.customer_id
 LEFT JOIN portal.bookings b ON d.parent_type = 'invoice' AND b.estimate_id = d.converted_from_id

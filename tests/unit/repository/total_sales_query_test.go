@@ -52,7 +52,7 @@ func TestBuildTotalSalesListQuerySelectsAmountAndDerivedStatus(t *testing.T) {
 	stmt, err := repository.BuildTotalSalesListQuery(defaultTotalSaleQuery())
 	require.NoError(t, err)
 
-	require.Contains(t, stmt.SQL, "(i.total * 100)::bigint")
+	require.Contains(t, stmt.SQL, "(i.total * 100)::bigint, (i.tax * 100)::bigint")
 	require.Contains(t, stmt.SQL, derivedStatus)
 	require.Contains(t, stmt.SQL, "WHEN pay.paid > 0 AND pay.paid >= i.total THEN 'paid'")
 	require.Contains(t, stmt.SQL, "WHEN i.status = 'partial_paid' OR pay.paid > 0 THEN 'partial'")
@@ -213,6 +213,7 @@ func TestBuildTotalSalesSummaryQuery(t *testing.T) {
 
 	require.Contains(t, stmt.SQL, "SELECT count(*)")
 	require.Contains(t, stmt.SQL, "COALESCE(SUM(i.total * 100), 0)::bigint")
+	require.Contains(t, stmt.SQL, "COALESCE(SUM(i.tax * 100), 0)::bigint")
 	require.NotContains(t, stmt.SQL, "ORDER BY")
 	require.NotContains(t, stmt.SQL, "LIMIT")
 	requirePlaceholdersMatchArgs(t, stmt)

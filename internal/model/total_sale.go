@@ -76,6 +76,7 @@ type TotalSaleRow struct {
 	Date          time.Time
 	Status        TotalSaleStatus
 	Amount        Money
+	Tax           Money // the part of Amount that is sales tax
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
 }
@@ -84,6 +85,7 @@ type TotalSaleRow struct {
 type TotalSaleSummary struct {
 	Count  int64
 	Amount Money
+	Tax    Money // the part of Amount that is sales tax
 }
 
 // TotalSalePage is one page of the report read from a single database snapshot. Summary is nil unless it was

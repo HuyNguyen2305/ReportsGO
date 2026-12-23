@@ -25,8 +25,11 @@ Anything not listed here is rejected with a 422, like the other reports.
 {
   "year": 2026,
   "months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","10.00","861.06","0.00","0.00"],
-  "total": "871.06"
+  "total": "871.06",
+  "tax_months": ["0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","1.04","0.00","0.00"],
+  "tax": "1.04"
 }
 ```
 
-`months` always has twelve entries, January first. An invalid `year` is a 422 `invalid_input` on the `year` field.
+`months` and `tax_months` always have twelve entries, January first. The totals include sales tax; `tax_months` and `tax`
+say how much. An invalid `year` is a 422 `invalid_input` on the `year` field.
