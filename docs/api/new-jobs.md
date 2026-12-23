@@ -76,7 +76,7 @@ Number columns are identifiers, not quantities: `account_number` sorts as text, 
 - `phone` is the customer's first phone number (the one added first), or `null` when the customer has none. Only the
   number is returned: the screenshot's phone kind ("Mobile") is not part of the report.
 - `address` is the job's own service location, the same object as in [Service Lookup](service-lookup.md).
-- `invoice_value` is the job's invoice value.
+- `invoice_value` is the job's invoice value, without sales tax.
 - `created_at` is always UTC with exactly six fractional digits, so every value has the same shape, whatever `APP_TIMEZONE` is. Only the `from`/`to` day boundaries follow `APP_TIMEZONE`.
 - `summary` counts and totals the **whole filtered set**, not just this page, whatever the status of the jobs, and
   is only present on the **first page** (when no `cursor` is sent). It is `null` on later pages. The rows and the

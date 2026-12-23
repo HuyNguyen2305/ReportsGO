@@ -60,14 +60,14 @@ func TestTotalSalesListResponseJSONContract(t *testing.T) {
 	svc.EXPECT().List(mock.Anything, mock.Anything).Return(&service.ListTotalSalesResult{
 		Items: []model.TotalSaleRow{
 			{ID: 12, InvoiceNumber: "85058", CustomerID: 7, CustomerName: "AAA1 ccc1",
-				Date: time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC), Status: model.TotalSalePaid, Amount: 1364},
+				Date: time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC), Status: model.TotalSalePaid, Amount: 1364, Tax: 104},
 			{ID: 13, InvoiceNumber: "85056", CustomerID: 7, CustomerName: "AAA1 ccc1",
 				Date: time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC), Status: model.TotalSalePartial, Amount: 8540},
 		},
 		Limit:      50,
 		HasMore:    true,
 		NextCursor: "opaque-cursor",
-		Summary:    &model.TotalSaleSummary{Count: 28, Amount: 200635},
+		Summary:    &model.TotalSaleSummary{Count: 28, Amount: 200635, Tax: 104},
 		From:       time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 	}, nil).Once()
 
@@ -77,12 +77,12 @@ func TestTotalSalesListResponseJSONContract(t *testing.T) {
 	require.JSONEq(t, `{
 		"data": [
 			{"id": 12, "invoice_number": "85058", "customer": {"id": 7, "name": "AAA1 ccc1"},
-			 "date": "2026-10-26", "status": "paid", "amount": "13.64"},
+			 "date": "2026-10-26", "status": "paid", "amount": "13.64", "tax": "1.04"},
 			{"id": 13, "invoice_number": "85056", "customer": {"id": 7, "name": "AAA1 ccc1"},
-			 "date": "2026-10-26", "status": "partial", "amount": "85.40"}
+			 "date": "2026-10-26", "status": "partial", "amount": "85.40", "tax": "0.00"}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},
-		"summary": {"count": 28, "amount": "2006.35"},
+		"summary": {"count": 28, "amount": "2006.35", "tax": "1.04"},
 		"range": {"from": "2026-10-01", "to": null}
 	}`, rec.Body.String())
 }

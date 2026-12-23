@@ -70,18 +70,18 @@ func listTotalSales(ctx context.Context, conn db.DBTX, q model.TotalSaleQuery) (
 	out := make([]model.TotalSaleRow, 0, q.Limit+1)
 	for rows.Next() {
 		var (
-			row    model.TotalSaleRow
-			status string
-			amount int64
+			row         model.TotalSaleRow
+			status      string
+			amount, tax int64
 		)
 		if err := rows.Scan(
 			&row.ID, &row.InvoiceNumber, &row.CustomerID, &row.CustomerName, &row.Date,
-			&status, &amount, &row.SortValue,
+			&status, &amount, &tax, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan total sales report row: %w", err)
 		}
 		row.Status = model.TotalSaleStatus(status)
-		row.Amount = model.Money(amount)
+		row.Amount, row.Tax = model.Money(amount), model.Money(tax)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -97,12 +97,12 @@ func summarizeTotalSales(ctx context.Context, conn db.DBTX, f model.TotalSaleFil
 	}
 
 	var (
-		s      model.TotalSaleSummary
-		amount int64
+		s           model.TotalSaleSummary
+		amount, tax int64
 	)
-	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &amount); err != nil {
+	if err := conn.QueryRow(ctx, stmt.SQL, stmt.Args...).Scan(&s.Count, &amount, &tax); err != nil {
 		return model.TotalSaleSummary{}, fmt.Errorf("query total sales summary: %w", err)
 	}
-	s.Amount = model.Money(amount)
+	s.Amount, s.Tax = model.Money(amount), model.Money(tax)
 	return s, nil
 }

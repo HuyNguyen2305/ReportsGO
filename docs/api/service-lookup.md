@@ -70,6 +70,7 @@ Every job is on exactly one tab.
 
 - `scheduled_at` is a UTC timestamp, or `null` for a job that was never scheduled. `phone` is the customer's first
   phone, or `null`.
+- `invoice_value` is the job's invoice value, without sales tax.
 - `summary` totals the **whole filtered set of the selected tab**, not just the page. `count` includes cancelled jobs,
   since the list shows them, but `invoice_value` leaves them out: a cancelled job earns nothing. It is present on the first page
   (no `cursor`) and `null` on later pages. Rows and summary are read in one database snapshot.

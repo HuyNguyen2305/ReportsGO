@@ -53,9 +53,10 @@ func (h *InvoicedByMonthHandler) Get(c *gin.Context) {
 		RespondError(c, h.logger, err)
 		return
 	}
-	months := make([]string, len(res.Months))
+	months, taxes := make([]string, len(res.Months)), make([]string, len(res.TaxMonths))
 	for i, m := range res.Months {
-		months[i] = m.String()
+		months[i], taxes[i] = m.String(), res.TaxMonths[i].String()
 	}
-	c.JSON(http.StatusOK, dto.InvoicedByMonthResponse{Year: res.Year, Months: months, Total: res.Total.String()})
+	c.JSON(http.StatusOK, dto.InvoicedByMonthResponse{Year: res.Year, Months: months, Total: res.Total.String(),
+		TaxMonths: taxes, Tax: res.Tax.String()})
 }

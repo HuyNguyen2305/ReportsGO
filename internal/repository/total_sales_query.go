@@ -83,7 +83,7 @@ func BuildTotalSalesListQuery(q model.TotalSaleQuery) (Statement, error) {
 
 	sql := `SELECT i.id, i.document_number, c.id, c.display_name, i.document_date,
     ` + totalSaleStatus + ` AS status,
-    (i.total * 100)::bigint,
+    (i.total * 100)::bigint, (i.tax * 100)::bigint,
     (` + spec.sortText() + `)::text AS sort_value` +
 		totalSaleFrom + w.where() + orderAndLimit(totalSaleAlias, spec, q.Sort.Desc, limit)
 	return Statement{SQL: sql, Args: w.args}, nil
@@ -97,7 +97,7 @@ func BuildTotalSalesSummaryQuery(f model.TotalSaleFilter) (Statement, error) {
 	}
 
 	sql := `SELECT count(*),
-    COALESCE(SUM(i.total * 100), 0)::bigint` +
+    COALESCE(SUM(i.total * 100), 0)::bigint, COALESCE(SUM(i.tax * 100), 0)::bigint` +
 		totalSaleFrom + w.where()
 	return Statement{SQL: sql, Args: w.args}, nil
 }

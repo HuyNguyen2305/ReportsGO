@@ -48,7 +48,7 @@ func (_m *MockInvoicedByMonthRepository) EXPECT() *MockInvoicedByMonthRepository
 }
 
 // Months provides a mock function for the type MockInvoicedByMonthRepository
-func (_mock *MockInvoicedByMonthRepository) Months(ctx context.Context, year int) ([12]model.Money, error) {
+func (_mock *MockInvoicedByMonthRepository) Months(ctx context.Context, year int) ([12]model.Money, [12]model.Money, error) {
 	ret := _mock.Called(ctx, year)
 
 	if len(ret) == 0 {
@@ -56,8 +56,9 @@ func (_mock *MockInvoicedByMonthRepository) Months(ctx context.Context, year int
 	}
 
 	var r0 [12]model.Money
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int) ([12]model.Money, error)); ok {
+	var r1 [12]model.Money
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) ([12]model.Money, [12]model.Money, error)); ok {
 		return returnFunc(ctx, year)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, int) [12]model.Money); ok {
@@ -67,12 +68,19 @@ func (_mock *MockInvoicedByMonthRepository) Months(ctx context.Context, year int
 			r0 = ret.Get(0).([12]model.Money)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, int) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int) [12]model.Money); ok {
 		r1 = returnFunc(ctx, year)
 	} else {
-		r1 = ret.Error(1)
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).([12]model.Money)
+		}
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, int) error); ok {
+		r2 = returnFunc(ctx, year)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // MockInvoicedByMonthRepository_Months_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Months'
@@ -105,12 +113,12 @@ func (_c *MockInvoicedByMonthRepository_Months_Call) Run(run func(ctx context.Co
 	return _c
 }
 
-func (_c *MockInvoicedByMonthRepository_Months_Call) Return(moneys [12]model.Money, err error) *MockInvoicedByMonthRepository_Months_Call {
-	_c.Call.Return(moneys, err)
+func (_c *MockInvoicedByMonthRepository_Months_Call) Return(totals [12]model.Money, taxes [12]model.Money, err error) *MockInvoicedByMonthRepository_Months_Call {
+	_c.Call.Return(totals, taxes, err)
 	return _c
 }
 
-func (_c *MockInvoicedByMonthRepository_Months_Call) RunAndReturn(run func(ctx context.Context, year int) ([12]model.Money, error)) *MockInvoicedByMonthRepository_Months_Call {
+func (_c *MockInvoicedByMonthRepository_Months_Call) RunAndReturn(run func(ctx context.Context, year int) ([12]model.Money, [12]model.Money, error)) *MockInvoicedByMonthRepository_Months_Call {
 	_c.Call.Return(run)
 	return _c
 }
