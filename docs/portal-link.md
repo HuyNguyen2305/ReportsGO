@@ -33,7 +33,7 @@ for a portal-backed deployment, not a mixed one.
 | `customers` also carries | `bookings` | `first_name`, `last_name`, `top_note` are empty (the portal keeps one name and no notes, so every name format shows the full name); `booked_online` is always true (every portal booking is made online); `status` is `lead` until the customer has a booking, then `active`; `lead_source_id` is empty |
 | `lead_sources` | none | always empty: the portal records no lead source, so the Source filters of Online Bookings and Inbound Leads have no choices and every row's source is `none` |
 | `jobs` | `work_orders` + `bookings` | one job per work order; `completed_at` is the work order's; cancelled booking = `cancelled`, `completed` = `completed`, `in_progress` = `confirmed`, `scheduled` = `unconfirmed`; value = the estimate total without sales tax; `booked_online` is the booking's `source` (`online` unless staff made it; needs ClientPortalGO migration 000022) |
-| `recurring_invoices` | `booking_series` + `services` | the repeat rule is the service template's (`daily/weekly/monthly/yearly` become day/week/month/year, every `repeat_every`, weekday of the first job for weekly, `ends_after` as the occurrence count); status `ended` once `ended_at` is set, else `active`; action `create_only`; total value = the template's lines, or its price when it has none; no next invoice |
+| `recurring_invoices` | `booking_series` + `services` | the repeat rule is the service template's (`daily/weekly/monthly/yearly` become day/week/month/year, every `repeat_every`, weekday of the first job for weekly, `ends_after` less the visits placed before a split as the occurrence count); status `ended` once `ended_at` is set, else `active`; action `create_only`; total value = the template's lines, or its price when it has none; no next invoice; `generated_through` is the series' own (needs ClientPortalGO migration 000025 and ReportsGO migration 000031, so run both before refreshing the views) |
 | `items`, `invoice_items` | `billing_document_items` | an item is a distinct line name (ids numbered by name on each read); an invoice line is `quantity x unit price`; estimate lines are left out |
 
 ## RecurringJob status (optional)
@@ -45,7 +45,9 @@ The portal mirrors its bookings, series and paid invoices into RecurringJob_Go, 
 | `billing_documents` | the visit's live invoice: `paid` shows paid, `void` and `refunded` show void (ReportsGO has no refunded status) |
 | `recurring_invoices` | the series job's recurrence: unit, interval, occurrence count and end date; ended once its end date has passed |
 
-Rows are matched through `portal.recurringjob_links` (`booking`, or `series` for a series' visits) and the visit's day in `America/Chicago`. A portal row with no link keeps the portal status. The schema name and the timezone are literals in the file. A `rescheduled` occurrence falls back to the portal status.
+Rows are matched through `portal.recurringjob_links` (`booking`, or `series` for a series' visits) and the visit's day in `America/Chicago`. A portal row with no link keeps the portal status. The schema name and the timezone are literals in the file. A visit staff moved to another day (`rescheduled`) is followed through `reports_live.moved_visits`: it is one job, on its new day at the booked time of day, with the new day's status, and its invoice is looked for on every day it was on.
+
+`db/portal/missed_cancellations.sql` lists visits that customers cancelled but that are still open on a day staff moved them to (an older portal cancelled only the original day). It is read-only; staff cancel what it lists in RecurringJob.
 
 ## Limits
 - Payments made before migration 000017 show as `other`.

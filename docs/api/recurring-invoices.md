@@ -61,7 +61,8 @@ Number columns are identifiers, not quantities: `account_number` sorts as text, 
       "total_value": "15.00",
       "started_on": "2026-10-15",
       "ends_on": null,
-      "next_invoice": { "invoice_id": null, "invoice_number": null, "date": "2026-10-18" }
+      "next_invoice": { "invoice_id": null, "invoice_number": null, "date": "2026-10-18" },
+      "generated_through": null
     },
     {
       "id": 1,
@@ -73,7 +74,8 @@ Number columns are identifiers, not quantities: `account_number` sorts as text, 
       "total_value": "65.00",
       "started_on": "2026-09-14",
       "ends_on": null,
-      "next_invoice": { "invoice_id": 4, "invoice_number": "84890", "date": "2026-09-24" }
+      "next_invoice": { "invoice_id": 4, "invoice_number": "84890", "date": "2026-09-24" },
+      "generated_through": null
     }
   ],
   "page": { "limit": 2, "has_more": true, "next_cursor": "eyJrIjoicmVwZWF0cyIsImQiOmZhbHNlLCJ2IjoiMDAwMDAwMDAwNyIsImlkIjo2fQ" },
@@ -94,6 +96,8 @@ Number columns are identifiers, not quantities: `account_number` sorts as text, 
   another customer's invoice, `invoice_id` and `invoice_number` are `null` (the `date` stays as stored) and a `q`
   search does not match that invoice's number.
 - `ends_on` is `null` when there is no end date.
+- `generated_through` is the last day whose visits already exist as jobs (or were skipped), `null` when that is not
+  known. Visits after it are still to be generated, so a forecast adds them on top of the jobs.
 - `status` is the value stored for the recurring invoice, not worked out from the dates: an `active` row whose
   `ends_on` has passed, or whose `next_invoice_date` is overdue, is shown and filtered as `active`. That an ended
   recurring invoice has no next invoice is a property of the data, not something the report enforces.

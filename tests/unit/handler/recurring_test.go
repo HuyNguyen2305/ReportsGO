@@ -74,6 +74,7 @@ func TestRecurringListResponseJSONContract(t *testing.T) {
 				Action: model.ActionSendByEmail, Status: model.RecurringFailed, TotalValue: 4850,
 				StartedOn: time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC), EndsOn: recDatePtr(2026, 12, 31),
 				NextInvoiceID: int64Ptr(41), NextInvoiceNumber: strPtr("85032"), NextInvoiceDate: recDatePtr(2026, 10, 19),
+				GeneratedThrough: recDatePtr(2026, 10, 20),
 			},
 			{
 				// nothing optional set: the next_invoice object is still there, with null parts
@@ -107,21 +108,24 @@ func TestRecurringListResponseJSONContract(t *testing.T) {
 				"repeats": {"unit": "week", "interval": 2, "weekday": 2, "occurrences": 6, "label": "Every 2 weeks on Tuesday, 6 times"},
 				"action": "send_by_email", "status": "failed", "total_value": "48.50",
 				"started_on": "2026-10-05", "ends_on": "2026-12-31",
-				"next_invoice": {"invoice_id": 41, "invoice_number": "85032", "date": "2026-10-19"}
+				"next_invoice": {"invoice_id": 41, "invoice_number": "85032", "date": "2026-10-19"},
+				"generated_through": "2026-10-20"
 			},
 			{
 				"id": 2, "customer": {"id": 1, "name": "#F Last Name"}, "account_number": "63714",
 				"repeats": {"unit": "month", "interval": 1, "weekday": null, "occurrences": null, "label": "Every month"},
 				"action": "create_only", "status": "paused", "total_value": "120.00",
 				"started_on": "2026-08-03", "ends_on": null,
-				"next_invoice": {"invoice_id": null, "invoice_number": null, "date": null}
+				"next_invoice": {"invoice_id": null, "invoice_number": null, "date": null},
+				"generated_through": null
 			},
 			{
 				"id": 5, "customer": {"id": 6, "name": "AAA1 ccc1"}, "account_number": "63706",
 				"repeats": {"unit": "day", "interval": 3, "weekday": null, "occurrences": 10, "label": "Every 3 days, 10 times"},
 				"action": "create_only", "status": "active", "total_value": "15000.50",
 				"started_on": "2026-10-15", "ends_on": null,
-				"next_invoice": {"invoice_id": null, "invoice_number": null, "date": "2026-10-18"}
+				"next_invoice": {"invoice_id": null, "invoice_number": null, "date": "2026-10-18"},
+				"generated_through": null
 			}
 		],
 		"page": {"limit": 50, "has_more": true, "next_cursor": "opaque-cursor"},

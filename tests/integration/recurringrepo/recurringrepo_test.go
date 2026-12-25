@@ -119,6 +119,19 @@ func TestListReturnsAllReportFieldsForARecurringInvoiceWithANextInvoice(t *testi
 	require.Equal(t, "2026-10-05", r.SortValue)
 }
 
+func TestListReturnsTheGeneratedThroughDate(t *testing.T) {
+	e := newEnv(t)
+	id := e.find(t, "85032").ID
+	require.Nil(t, e.find(t, "85032").GeneratedThrough, "nothing is known to be generated")
+
+	_, err := e.pool.Exec(context.Background(), `UPDATE recurring_invoices SET generated_through = '2026-10-20' WHERE id = $1`, id)
+	require.NoError(t, err)
+
+	got := e.find(t, "85032").GeneratedThrough
+	require.NotNil(t, got)
+	require.Equal(t, day(2026, 10, 20), *got)
+}
+
 func TestListHandlesMissingOptionalParts(t *testing.T) {
 	e := newEnv(t)
 

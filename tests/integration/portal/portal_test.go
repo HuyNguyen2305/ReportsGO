@@ -260,6 +260,39 @@ func TestRecurringInvoicesComeFromBookingSeries(t *testing.T) {
 	assert.Equal(t, model.RecurringActive, r.Status)
 	assert.Equal(t, model.Money(3000), r.TotalValue, "2 x 15.00 from the template's line")
 	assert.Equal(t, day(2026, 10, 1), r.StartedOn)
+	require.NotNil(t, r.GeneratedThrough)
+	assert.Equal(t, day(2026, 10, 1), *r.GeneratedThrough)
+}
+
+func TestVisitsBeforeASplitComeOffTheOccurrences(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	check := func(t *testing.T) {
+		four, zero := 4, 0
+		for _, tc := range []struct {
+			name, rule string
+			prior      int
+			want       *int
+		}{
+			{"2 of the 6 visits came before the split", "ends_kind = 'after', ends_after = 6", 2, &four},
+			{"a rule shortened below the visits already placed has none left", "ends_kind = 'after', ends_after = 6", 7, &zero},
+			{"a rule without a count stays without one", "ends_kind = 'never', ends_after = NULL", 2, nil},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := w.portal.Exec(ctx, `UPDATE services SET `+tc.rule+` WHERE id = 1`)
+				require.NoError(t, err)
+				_, err = w.portal.Exec(ctx, `UPDATE booking_series SET prior_visits = $1 WHERE id = 1`, tc.prior)
+				require.NoError(t, err)
+				var got *int
+				require.NoError(t, w.reports.QueryRow(ctx, `SELECT occurrences FROM recurring_invoices WHERE id = 1`).Scan(&got))
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	}
+
+	t.Run("portal views", check)
+	w.withRecurringJob(t)
+	t.Run("a series RecurringJob never saw", check)
 }
 
 func TestRecurringInvoiceOfATemplateWithoutLinesUsesItsPrice(t *testing.T) {

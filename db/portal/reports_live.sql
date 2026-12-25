@@ -74,7 +74,8 @@ FROM portal.payments p
 JOIN portal.billing_documents d ON d.id = p.billing_document_id;
 
 -- A booking series is a recurring invoice; its repeat rule lives on the service template. The portal sends no
--- emails and keeps no next invoice, so action is create_only and the next invoice is empty.
+-- emails and keeps no next invoice, so action is create_only and the next invoice is empty. The visits placed before
+-- a new repeat rule split the series count toward "ends after N", so they come off the occurrences.
 -- shortcut: weekday and start date are read in UTC like the portal's own series, and the next invoice date is
 -- empty; compute it from generated_through if a report needs it.
 CREATE OR REPLACE VIEW reports_live.recurring_invoices AS
@@ -83,13 +84,14 @@ SELECT s.id, s.customer_id,
                            ELSE 'year' END)::public.frequency_unit AS frequency_unit,
        v.repeat_every AS frequency_interval,
        (CASE WHEN v.repeat_unit = 'weekly' THEN extract(dow FROM s.first_starts_at AT TIME ZONE 'UTC') END)::smallint AS weekday,
-       v.ends_after AS occurrences, 'create_only'::public.recurring_action AS action,
+       v.ends_after - LEAST(s.prior_visits, v.ends_after) AS occurrences, 'create_only'::public.recurring_action AS action,
        (CASE WHEN s.ended_at IS NULL THEN 'active' ELSE 'ended' END)::public.recurring_status AS status,
        -- the template's lines; a template saved with only a price has no lines, so its price stands in
        (COALESCE(NULLIF((SELECT sum(i.quantity * i.unit_price_cents) FROM portal.service_items i
                          WHERE i.service_id = s.service_id), 0), v.price_cents)::numeric / 100.0)::numeric(12, 2) AS total_value,
        (s.first_starts_at AT TIME ZONE 'UTC')::date AS started_on, v.ends_on,
-       NULL::bigint AS next_invoice_id, NULL::date AS next_invoice_date, s.created_at
+       NULL::bigint AS next_invoice_id, NULL::date AS next_invoice_date, s.created_at,
+       s.generated_through
 FROM portal.booking_series s
 JOIN portal.services v ON v.id = s.service_id;
 

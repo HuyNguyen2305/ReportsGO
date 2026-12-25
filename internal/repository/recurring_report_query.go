@@ -83,7 +83,7 @@ func BuildRecurringListQuery(q model.RecurringQuery) (Statement, error) {
 	sql := `SELECT r.id, c.id, c.display_name, c.account_number,
     r.frequency_unit::text, r.frequency_interval, r.weekday, r.occurrences,
     r.action::text, r.status::text, (r.total_value * 100)::bigint, r.started_on, r.ends_on,
-    i.id, i.document_number, r.next_invoice_date,
+    i.id, i.document_number, r.next_invoice_date, r.generated_through,
     (` + spec.sortText() + `)::text AS sort_value` +
 		recurringFrom + w.where() + orderAndLimit(recurringAlias, spec, q.Sort.Desc, limit)
 	return Statement{SQL: sql, Args: w.args}, nil
