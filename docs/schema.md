@@ -35,6 +35,7 @@ service_types ─┬─< jobs >─ service_locations
 | 000025 | Brought back `customers.first_name` / `last_name` / `top_note` / `lead_source_id` / `booked_online` / `status`, the `customer_status` type and `lead_sources`, for the Online Bookings and Inbound Leads reports (the portal link fills them; see `docs/portal-link.md`). The down migration drops them again |
 | 000024 | Dropped what the portal never fills: tables `users`, `lead_sources`, `payment_terms`, `invoice_tags`, `invoice_tag_links`, `job_tags`, `job_tag_links`, `tax_rates`, `invoice_tax_lines`, `credits`, `credit_applications`, `customer_payment_methods`; columns `customers.first_name` / `last_name` / `top_note` / `lead_source_id` / `booked_online` / `status`, `jobs.assigned_to` / `in_work_pool` / `tax_amount` / `lead_source_id`, `payments.credit_id` / `received_by`, `billing_documents.discount` / `payment_terms_id` / `signature_status` / `frequency_label` / `created_by` / `archived_at`. Credit payments are deleted, archived documents become deleted, and `payments.invoice_id` is now `NOT NULL`. The down migration restores the structure, not the rows |
 | 000030 | Added `billing_documents.tax`, the sales tax included in `total` (0 when there is none; the portal's views fill it) |
+| 000031 | Added `recurring_invoices.generated_through`, the last day whose visits already exist as jobs (empty when not known; the portal's views fill it) |
 
 Take a database backup before running 000023 and 000024.
 

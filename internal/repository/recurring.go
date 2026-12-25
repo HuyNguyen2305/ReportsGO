@@ -79,7 +79,7 @@ func listRecurring(ctx context.Context, conn db.DBTX, q model.RecurringQuery) ([
 			&row.ID, &row.CustomerID, &row.CustomerName, &row.AccountNumber,
 			&unit, &interval, &weekday, &occurrences,
 			&action, &status, &totalValue, &row.StartedOn, &row.EndsOn,
-			&row.NextInvoiceID, &row.NextInvoiceNumber, &row.NextInvoiceDate, &row.SortValue,
+			&row.NextInvoiceID, &row.NextInvoiceNumber, &row.NextInvoiceDate, &row.GeneratedThrough, &row.SortValue,
 		); err != nil {
 			return nil, fmt.Errorf("scan recurring invoice report row: %w", err)
 		}

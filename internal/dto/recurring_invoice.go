@@ -13,6 +13,8 @@ type RecurringResponse struct {
 	StartedOn     string              `json:"started_on"`
 	EndsOn        *string             `json:"ends_on"`
 	NextInvoice   NextInvoiceResponse `json:"next_invoice"`
+	// GeneratedThrough is the last day (YYYY-MM-DD) whose visits already exist as jobs, null when not known.
+	GeneratedThrough *string `json:"generated_through"`
 }
 
 // RepeatsResponse is the repeat rule. Unit, Interval, Weekday (0 = Sunday to 6 = Saturday) and Occurrences are

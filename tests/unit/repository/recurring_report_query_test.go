@@ -32,6 +32,7 @@ func TestBuildRecurringListQueryDefault(t *testing.T) {
 	stmt, err := repository.BuildRecurringListQuery(defaultRecurringQuery())
 	require.NoError(t, err)
 
+	require.Contains(t, stmt.SQL, "r.generated_through")
 	require.Contains(t, stmt.SQL, "FROM recurring_invoices r")
 	require.Contains(t, stmt.SQL, "JOIN customers c ON c.id = r.customer_id")
 	require.Contains(t, stmt.SQL, "LEFT JOIN billing_documents i ON i.id = r.next_invoice_id AND i.customer_id = r.customer_id")

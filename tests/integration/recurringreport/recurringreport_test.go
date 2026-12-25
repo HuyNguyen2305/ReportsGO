@@ -486,7 +486,7 @@ func TestJSONContract(t *testing.T) {
 
 	row := list["data"].([]any)[0].(map[string]any)
 	require.Equal(t, []string{
-		"account_number", "action", "customer", "ends_on", "id", "next_invoice", "repeats", "started_on", "status", "total_value",
+		"account_number", "action", "customer", "ends_on", "generated_through", "id", "next_invoice", "repeats", "started_on", "status", "total_value",
 	}, keysOf(row))
 	require.Equal(t, []string{"id", "name"}, keysOf(row["customer"].(map[string]any)))
 	require.Equal(t, []string{"interval", "label", "occurrences", "unit", "weekday"}, keysOf(row["repeats"].(map[string]any)))

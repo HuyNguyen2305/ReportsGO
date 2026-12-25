@@ -53,6 +53,7 @@ func toRecurringResponse(r model.RecurringRow) dto.RecurringResponse {
 			InvoiceNumber: r.NextInvoiceNumber,
 			Date:          optionalDatePtr(r.NextInvoiceDate),
 		},
+		GeneratedThrough: optionalDatePtr(r.GeneratedThrough),
 	}
 }
 

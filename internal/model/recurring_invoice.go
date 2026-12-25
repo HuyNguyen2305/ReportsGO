@@ -125,6 +125,9 @@ type RecurringRow struct {
 	NextInvoiceNumber *string
 	NextInvoiceDate   *time.Time
 
+	// GeneratedThrough is the last day whose visits already exist as jobs (or were skipped), nil when not known.
+	GeneratedThrough *time.Time
+
 	// SortValue is this row's value for the sort key, as text, used to build the next page's cursor.
 	SortValue string
 }
