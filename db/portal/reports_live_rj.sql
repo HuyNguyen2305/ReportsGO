@@ -46,12 +46,16 @@ LEFT JOIN rj.job_occurrences o
        ON o.job_id = l.remote_id AND o.occurrence_date = COALESCE(m.visit_on, (b.starts_at AT TIME ZONE 'America/Chicago')::date);
 
 -- An invoice RecurringJob has paid, voided or refunded shows so (ReportsGO has no refunded status: it is void).
+-- After a refund the portal knows better: an invoice paid again, or partly refunded, shows the portal's status.
 -- An occurrence can hold several invoices (a voided one frees it for a new one), so the live one is read.
 -- Unpaid invoices follow a moved visit and paid ones stay behind, so every day the visit was on is searched.
 CREATE OR REPLACE VIEW reports_live.billing_documents AS
 SELECT d.id, d.number::text AS document_number, d.customer_id, w.id AS job_id, c.email AS billing_email,
        d.document_date, (d.total_cents / 100.0)::numeric(12, 2) AS total,
-       (CASE WHEN rd.status IN ('void', 'refunded') THEN 'void'
+       (CASE WHEN rd.status = 'refunded' AND d.status = 'paid' THEN 'paid'
+             WHEN d.status = 'partially_paid' AND (rd.status = 'refunded' OR (rd.status = 'paid' AND EXISTS (
+                  SELECT 1 FROM portal.payments p WHERE p.billing_document_id = d.id AND p.status = 'refunded'))) THEN 'partial_paid'
+             WHEN rd.status IN ('void', 'refunded') THEN 'void'
              WHEN rd.status = 'paid' THEN 'paid'
              WHEN d.status = 'open' THEN 'sent'
              WHEN d.status = 'partially_paid' THEN 'partial_paid' ELSE d.status END)::public.billing_status AS status,

@@ -42,12 +42,12 @@ The portal mirrors its bookings, series and paid invoices into RecurringJob_Go, 
 | View | RecurringJob data used |
 |---|---|
 | `jobs` | the visit's occurrence: `completed` and `confirmed` as is, `canceled` and `terminate_service` as `cancelled`; a visit with no occurrence yet keeps the portal status; `completed_at` is the occurrence's, else the portal's |
-| `billing_documents` | the visit's live invoice: `paid` shows paid, `void` and `refunded` show void (ReportsGO has no refunded status) |
+| `billing_documents` | the visit's live invoice: `paid` shows paid, `void` and `refunded` show void (ReportsGO has no refunded status); after a refund, an invoice the customer paid again or still paid in part shows the portal's status |
 | `recurring_invoices` | the series job's recurrence: unit, interval, occurrence count and end date; ended once its end date has passed |
 
 Rows are matched through `portal.recurringjob_links` (`booking`, or `series` for a series' visits) and the visit's day in `America/Chicago`. A portal row with no link keeps the portal status. The schema name and the timezone are literals in the file. A visit staff moved to another day (`rescheduled`) is followed through `reports_live.moved_visits`: it is one job, on its new day at the booked time of day, with the new day's status, and its invoice is looked for on every day it was on.
 
-`db/portal/missed_cancellations.sql` lists visits that customers cancelled but that are still open on a day staff moved them to (an older portal cancelled only the original day). It is read-only; staff cancel what it lists in RecurringJob.
+`db/portal/missed_cancellations.sql` lists visits that customers cancelled, or that were due after their series ended, but that are still open on a day staff moved them to (an older portal missed both). It is read-only; staff cancel what it lists in RecurringJob.
 
 ## Limits
 - Payments made before migration 000017 show as `other`.

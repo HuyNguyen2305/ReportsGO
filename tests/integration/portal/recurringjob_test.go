@@ -288,4 +288,52 @@ func TestMissedCancellationsListsOpenMovedVisits(t *testing.T) {
 
 	rj(`UPDATE job_occurrences SET status = 'canceled' WHERE occurrence_date = '2026-10-14'`)
 	assert.Empty(t, listed(), "gone once staff cancel it")
+
+	// Series 1 ended October 5. Its October 22 visit, never booked, was moved twice.
+	const b2 = `'00000000-0000-0000-0000-0000000000b2'`
+	rj(`INSERT INTO job_occurrences (job_id, occurrence_date, status, rescheduled_to, rescheduled_from) VALUES
+		(` + b2 + `, '2026-10-22', 'rescheduled', '2026-10-24', NULL), (` + b2 + `, '2026-10-24', 'rescheduled', '2026-10-26', '2026-10-22');
+		INSERT INTO job_occurrences (job_id, occurrence_date, status, rescheduled_from) VALUES (` + b2 + `, '2026-10-26', 'unconfirmed', '2026-10-24')`)
+	later := "2026-10-26 09:00 Jane Doe|" + address + "|2026-10-22"
+	assert.Equal(t, []string{later}, listed(), "due after the end, listed once by its first day")
+
+	portal(`UPDATE booking_series SET ended_at = NULL WHERE id = 1`)
+	assert.Empty(t, listed(), "the series still runs")
+	portal(`UPDATE booking_series SET ended_at = '2026-10-05 12:00Z' WHERE id = 1`)
+
+	portal(`UPDATE bookings SET series_id = 1, cancelled_at = NULL, starts_at = '2026-10-22 14:00Z', ends_at = '2026-10-22 14:30Z' WHERE id = 1`)
+	assert.Empty(t, listed(), "a booked visit is kept when its series ends")
+	portal(`UPDATE bookings SET cancelled_at = now() WHERE id = 1`)
+	assert.Equal(t, []string{later}, listed(), "a booked one that was cancelled is listed once")
+}
+
+func TestAnInvoiceAfterARefund(t *testing.T) {
+	w := newWorld(t)
+	w.withRecurringJob(t)
+	w.linkJobs(t)
+	ctx := context.Background()
+	// Every status is reached the way RecurringJob allows it: sent, paid, refunded.
+	_, err := w.rj.Exec(ctx, `INSERT INTO customer_documents (type, status, customer_id, location_id, service_type_id, job_id, job_snapshot, occurrence_date, sent_at)
+		SELECT 'invoice', 'sent', customer_id, location_id, service_type_id, id, '{}', '2026-10-12', now() FROM jobs WHERE id = '00000000-0000-0000-0000-0000000000b1';
+		UPDATE customer_documents SET status = 'paid', paid_at = now()`)
+	require.NoError(t, err)
+	check := func(name, portalStatus string, paidCents int, want string) {
+		t.Helper()
+		_, err := w.portal.Exec(ctx, `UPDATE billing_documents SET status = $1, amount_paid_cents = $2 WHERE id = 3`, portalStatus, paidCents)
+		require.NoError(t, err)
+		var got string
+		require.NoError(t, w.reports.QueryRow(ctx, `SELECT status::text FROM billing_documents WHERE id = 3`).Scan(&got))
+		assert.Equal(t, want, got, name)
+	}
+
+	check("staff marked it paid, no refund", "partially_paid", 1500, "paid")
+	_, err = w.portal.Exec(ctx, `INSERT INTO payments (billing_document_id, amount_cents, paid_at, method, status) VALUES (3, 3000, '2026-10-15 15:00Z', 'card', 'refunded')`)
+	require.NoError(t, err)
+	check("one of two payments refunded", "partially_paid", 1500, "partial_paid")
+
+	_, err = w.rj.Exec(ctx, `UPDATE customer_documents SET status = 'refunded', refunded_at = now()`)
+	require.NoError(t, err)
+	check("all refunded", "open", 0, "void")
+	check("partly paid again", "partially_paid", 1500, "partial_paid")
+	check("paid again", "paid", 4500, "paid")
 }
