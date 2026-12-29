@@ -35,6 +35,9 @@ func Logger(logger *slog.Logger) gin.HandlerFunc {
 			slog.String("client_ip", c.ClientIP()),
 			slog.String("request_id", c.Writer.Header().Get(RequestIDHeader)),
 		}
+		if client := c.GetString(clientContext); client != "" {
+			attrs = append(attrs, slog.String("client", client))
+		}
 		// handler.RespondError already logs the full error for 500s; don't repeat it here.
 		if last := c.Errors.Last(); last != nil && status != http.StatusInternalServerError {
 			attrs = append(attrs, slog.String("error", last.Err.Error()))

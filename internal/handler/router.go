@@ -25,6 +25,8 @@ type Deps struct {
 	// Middleware is installed before any route is registered; Gin's Use does not affect routes that
 	// already exist, so it must be passed here rather than added to the returned engine.
 	Middleware []gin.HandlerFunc
+	// Auth guards every report route; the health endpoints stay open. Nil leaves the reports open, for tests only.
+	Auth gin.HandlerFunc
 }
 
 // noStore marks every response of the group, errors included, as uncacheable.
@@ -54,6 +56,9 @@ func NewRouter(deps Deps) *gin.Engine {
 
 	// Report data is financial and changes constantly, so browsers and proxies must never cache it.
 	reports := engine.Group(ReportsPrefix, noStore)
+	if deps.Auth != nil {
+		reports.Use(deps.Auth)
+	}
 	for _, r := range deps.Reports {
 		r.Register(reports)
 	}
