@@ -74,6 +74,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		Logger:     logger,
 		Pinger:     pool,
 		Middleware: middleware.Default(logger, cfg.CORSAllowedOrigins),
+		Auth:       middleware.RequireKey(cfg.APIKeys),
 		Reports:    append([]handler.RouteRegistrar{invoices, estimates, payments, recurring, jobs, customers, totalSales, paymentsCollected, accountsAging, noActiveJobs, serviceLookup, salesBreakdown, invoicedByMonth}, opts.Reports...),
 	})
 	// An empty list means "trust no proxy header", so clients cannot forge client_ip via X-Forwarded-For.

@@ -5,6 +5,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net"
@@ -30,6 +31,8 @@ import (
 func init() { gin.SetMode(gin.TestMode) }
 
 const allowedOrigin = "https://app.example.com"
+
+const testKey = "test-key"
 
 // syncBuffer is a goroutine-safe log sink: the server writes while the test reads.
 type syncBuffer struct {
@@ -99,6 +102,7 @@ func baseConfig(dbURL string) config.Config {
 		Env:                   config.EnvProd, // JSON logs, so tests can parse them
 		HTTPAddr:              "127.0.0.1:0",
 		DatabaseURL:           dbURL,
+		APIKeys:               map[[sha256.Size]byte]string{sha256.Sum256([]byte(testKey)): "tester"},
 		DBMaxConns:            4,
 		DBMinConns:            1,
 		DBStatementTimeout:    5 * time.Second,
@@ -156,6 +160,16 @@ func client() *http.Client {
 	}
 }
 
+// withKey is a GET request that carries the test key, for tests that send it from another goroutine.
+func withKey(target string) *http.Request {
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		panic(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+testKey)
+	return req
+}
+
 func get(t *testing.T, target string, headers map[string]string) (*http.Response, []byte) {
 	t.Helper()
 	return do(t, http.MethodGet, target, headers)
@@ -165,6 +179,7 @@ func do(t *testing.T, method, target string, headers map[string]string) (*http.R
 	t.Helper()
 	req, err := http.NewRequest(method, target, nil)
 	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+testKey) // headers can override it
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -218,6 +233,28 @@ func TestServerServesBuiltInEndpoints(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 		require.Empty(t, resp.Header.Get("Access-Control-Allow-Origin"))
 	})
+}
+
+func TestServerReportsNeedAnAPIKey(t *testing.T) {
+	s := startServer(t, nil)
+	for _, path := range []string{"/api/v1/reports/invoices", "/api/v1/reports/invoices/filters", "/api/v1/reports/accounts-aging"} {
+		for name, auth := range map[string]string{"no key": "", "wrong key": "Bearer nope-nope"} {
+			resp, body := get(t, s.base+path, map[string]string{"Authorization": auth})
+			require.Equal(t, http.StatusUnauthorized, resp.StatusCode, "%s %s", path, name)
+			require.Contains(t, string(body), `"code":"unauthorized"`)
+			require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+		}
+		resp, _ := get(t, s.base+path, nil)
+		require.Equal(t, http.StatusOK, resp.StatusCode, path)
+	}
+	for _, path := range []string{"/healthz", "/readyz"} {
+		resp, _ := get(t, s.base+path, map[string]string{"Authorization": ""})
+		require.Equal(t, http.StatusOK, resp.StatusCode, "%s stays open", path)
+	}
+	require.Eventually(t, func() bool { return strings.Contains(s.logs.String(), `"client":"tester"`) },
+		3*time.Second, 20*time.Millisecond, "the log names the caller")
+	require.NotContains(t, s.logs.String(), testKey)
+	require.NotContains(t, s.logs.String(), "nope-nope")
 }
 
 func TestServerWritesJSONLogsWithoutLeakingTheDatabasePassword(t *testing.T) {
@@ -395,7 +432,7 @@ func TestGracefulShutdownLetsInFlightRequestsFinish(t *testing.T) {
 	}
 	results := make(chan result, 1)
 	go func() {
-		resp, err := client().Get(s.base + "/api/v1/reports/slow")
+		resp, err := client().Do(withKey(s.base + "/api/v1/reports/slow"))
 		if err != nil {
 			results <- result{err: err}
 			return
@@ -441,7 +478,7 @@ func TestShutdownTimeoutForcesClose(t *testing.T) {
 
 	clientErr := make(chan error, 1)
 	go func() {
-		resp, err := client().Get(s.base + "/api/v1/reports/hang")
+		resp, err := client().Do(withKey(s.base + "/api/v1/reports/hang"))
 		if err == nil {
 			_ = resp.Body.Close()
 		}

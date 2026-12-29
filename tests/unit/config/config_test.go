@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"log/slog"
 	"testing"
 	"time"
@@ -14,9 +15,15 @@ import (
 func lookupFrom(env map[string]string) config.Lookup {
 	return func(key string) (string, bool) {
 		v, ok := env[key]
+		if !ok && key == "API_KEYS" { // required, so tests about other variables get a valid one
+			return validKeys, true
+		}
 		return v, ok
 	}
 }
+
+// validKeys is the entry of a caller named test whose key is "test-key".
+const validKeys = "test:62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"
 
 const validURL = "postgres://user:s3cret@localhost:5432/Reports?sslmode=disable"
 
@@ -28,6 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 		Env:                config.EnvDev,
 		HTTPAddr:           ":8080",
 		DatabaseURL:        validURL,
+		APIKeys:            map[[sha256.Size]byte]string{sha256.Sum256([]byte("test-key")): "test"},
 		DBMaxConns:         10,
 		DBMinConns:         2,
 		DBStatementTimeout: 5 * time.Second,

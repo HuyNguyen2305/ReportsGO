@@ -2,12 +2,15 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,9 +28,11 @@ const defaultMinConns = 2
 
 // Config holds every setting the API reads from the environment.
 type Config struct {
-	Env                string
-	HTTPAddr           string
-	DatabaseURL        string
+	Env         string
+	HTTPAddr    string
+	DatabaseURL string
+	// APIKeys names the callers that may read the reports, by the SHA-256 of their key, from API_KEYS.
+	APIKeys            map[[sha256.Size]byte]string
 	DBMaxConns         int32
 	DBMinConns         int32
 	DBStatementTimeout time.Duration
@@ -66,6 +71,7 @@ func Load(lookup Lookup) (Config, error) {
 		Env:                l.oneOf("APP_ENV", EnvDev, EnvDev, EnvProd),
 		HTTPAddr:           l.str("HTTP_ADDR", ":8080"),
 		DatabaseURL:        l.required("DATABASE_URL"),
+		APIKeys:            l.apiKeys("API_KEYS"),
 		DBMaxConns:         maxConns,
 		DBMinConns:         l.nonNegativeInt32("DB_MIN_CONNS", min(defaultMinConns, maxConns)),
 		DBStatementTimeout: l.duration("DB_STATEMENT_TIMEOUT", 5*time.Second),
@@ -304,6 +310,38 @@ func (l *loader) location(key, def string) *time.Location {
 		return time.UTC
 	}
 	return loc
+}
+
+var keyName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// apiKeys reads comma-separated name:hash entries, the hash being the SHA-256 of the key in hex. At least one is
+// required, so a forgotten setting cannot leave the reports open. Problems name an entry by its position and never
+// quote it, because it may hold a key pasted in place of its hash.
+func (l *loader) apiKeys(key string) map[[sha256.Size]byte]string {
+	entries := l.list(key)
+	if len(entries) == 0 {
+		l.fail(key, "is required, as name:sha256 entries; .env.example shows how to make one")
+	}
+	keys, names := map[[sha256.Size]byte]string{}, map[string]bool{}
+	for i, entry := range entries {
+		name, hexHash, _ := strings.Cut(entry, ":")
+		hash, err := hex.DecodeString(hexHash)
+		if !keyName.MatchString(name) || err != nil || len(hash) != sha256.Size {
+			l.fail(key, fmt.Sprintf("entry %d must be name:hash, the hash being 64 hex digits", i+1))
+			continue
+		}
+		sum := [sha256.Size]byte(hash)
+		if sum == sha256.Sum256(nil) { // the key command prints this when openssl is missing; a bare "Bearer" would match it
+			l.fail(key, fmt.Sprintf("entry %d was made from an empty key; make a new one", i+1))
+			continue
+		}
+		if _, used := keys[sum]; used || names[name] {
+			l.fail(key, fmt.Sprintf("entry %d repeats an earlier name or key", i+1))
+			continue
+		}
+		keys[sum], names[name] = name, true
+	}
+	return keys
 }
 
 func (l *loader) list(key string) []string {
